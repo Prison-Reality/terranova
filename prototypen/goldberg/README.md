@@ -1,0 +1,11 @@
+# Goldberg-Planet – Browser-Prototyp
+
+Einzelne HTML-Datei (three.js r128 via cdnjs). Im Browser öffnen, keine Build-Schritte.
+
+- Goldberg-Polyeder GP(n,0) als Dual des geodätischen Ikosaeders, Standard GP(11,0) = 1212 Facetten (wählbar: 362/642/812/1002/1212).
+- 14 Kontinentalplatten bestimmen Höhe; Klima (Temperatur, Feuchte) ergibt 20 GDD-Biome.
+- Ansichten: Biome, Höhe, Temperatur, Feuchte, Platten. Beschriftung der Facetten mit Abkürzungen (Information nie nur über Farbe).
+- Nahzoom: Terrain-Kacheln mit LOD, Shader für Grasland, Steppe, Wüste, Gebirge; animiertes Gras.
+- Steuerung: Ziehen = drehen, Pinch/Mausrad = zoomen, 2 Finger drehen / Q, E / Rechtsklick = Ansicht drehen, 2-Finger-Doppeltipp = Norden oben.
+
+Stand: 05.12.2026. Live-Version als privates Claude-Artifact.
