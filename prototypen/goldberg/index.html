@@ -315,32 +315,44 @@ float vnoise(vec3 x){vec3 i=floor(x),f=fract(x);f=f*f*(3.0-2.0*f);
 float fbm3(vec3 p){return .55*vnoise(p)+.3*vnoise(p*2.03+7.1)+.15*vnoise(p*4.11+3.3);}
 `;
 const tMatS=new THREE.ShaderMaterial({
-  uniforms:{sunL:{value:new THREE.Vector3()},camL:{value:new THREE.Vector3()},haze:{value:new THREE.Color('#9fb6d0')}},
-  vertexShader:`attribute vec3 color;attribute vec4 bio;attribute float clim;varying vec3 vP,vN,vC;varying vec4 vB;varying float vT;
-    void main(){vT=clim;vP=position;vN=normal;vC=color;vB=bio;gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.0);}`,
-  fragmentShader:`precision highp float;uniform vec3 sunL,camL,haze;varying vec3 vP,vN,vC;varying vec4 vB;varying float vT;
+  uniforms:{sunL:{value:new THREE.Vector3()},camL:{value:new THREE.Vector3()},haze:{value:new THREE.Color('#9fb6d0')},time:{value:0}},
+  vertexShader:`attribute vec3 color;attribute vec4 bio;attribute vec3 clim;varying vec3 vP,vN,vC;varying vec4 vB;varying float vT,vTu,vE;
+    void main(){vT=clim.x;vTu=clim.y;vE=clim.z;vP=position;vN=normal;vC=color;vB=bio;gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.0);}`,
+  fragmentShader:`precision highp float;uniform vec3 sunL,camL,haze;uniform float time;varying vec3 vP,vN,vC;varying vec4 vB;varying float vT,vTu,vE;
     ${NOISE_GLSL}
     float duneP(float ph){float s=fract(ph/6.2831853);float x=s<.78?s/.78:(1.0-s)/.22;return x*x*(3.0-2.0*x);}
     float relief(vec3 p){return fbm3(p*900.0)*.65+fbm3(p*3600.0)*.3+vnoise(p*11000.0)*.05;}
+    // Frostmusterboden: Abstand zur Zellgrenze (Voronoi F2-F1)
+    vec3 h3(vec3 p){return fract(sin(vec3(dot(p,vec3(127.1,311.7,74.7)),dot(p,vec3(269.5,183.3,246.1)),dot(p,vec3(113.5,271.9,124.6))))*43758.5453);}
+    float vor(vec3 x){vec3 i=floor(x),f=fract(x);float d1=8.0,d2=8.0;
+      for(int a=-1;a<=1;a++)for(int b=-1;b<=1;b++)for(int c=-1;c<=1;c++){vec3 g=vec3(float(a),float(b),float(c));vec3 r=g+h3(i+g)*.85-f;float d=dot(r,r);
+        if(d<d1){d2=d1;d1=d;}else if(d<d2)d2=d;}
+      return sqrt(d2)-sqrt(d1);}
     void main(){
-      vec3 N=normalize(vN),up=normalize(vP);float dist=length(camL-vP);
+      vec3 N=normalize(vN),up=normalize(vP);float dist=length(camL-vP);vec3 V=normalize(camL-vP);
       float near=1.0-smoothstep(.03,.25,dist); // Detail nur in der Nähe rechnen
       float slope=1.0-dot(N,up);
-      float mats=clamp(vB.x+vB.y+vB.z+vB.w,0.0,1.0),land=step(1.00001,length(vP));
-      // (1) Mikro-Relief: Gradient des Rauschens auf die Tangentialebene projiziert
-      // Bump über Bildschirm-Ableitungen: nur eine Rauschauswertung pro Pixel
+      // Uferlinie pro Pixel verwackeln, damit sie nicht den Dreieckskanten folgt
+      float eP=vE+(fbm3(vP*18000.0)*5.0+vnoise(vP*55000.0)*1.5)*(1.0-smoothstep(.02,.12,dist))*(1.0-smoothstep(60.0,120.0,abs(vE)));
+      float fwE=max(fwidth(eP),.01);float land=smoothstep(-fwE,fwE,eP),depth=max(0.0,-eP);
+      float mats=clamp(vB.x+vB.y+vB.z+vB.w+vTu,0.0,1.0);
       float fp=length(fwidth(vP)); // Pixelgröße in Weltmaß, gegen Flimmern
       float farD=1.0-smoothstep(.2,.5,dist),du=0.0;
+      float m1=fbm3(vP*260.0),m2=fbm3(vP*1300.0),m3=vnoise(vP*7000.0);
+      // Frostpolygone (Tundra): Zellen ~1/9000, Rinnen dazwischen
+      float poly=0.0;if(vTu>.01&&near>0.0){float aaP=1.0-smoothstep(.15,.4,fp*9000.0);poly=(1.0-smoothstep(.0,.16,vor(vP*9000.0)+vnoise(vP*40000.0)*.04))*aaP;}
+      // Strand: wenige Meter über dem Meer, Breite schwankt
+      float bw=(1.0-smoothstep(12.0,45.0,eP+m2*14.0+m1*8.0))*land;
       // Dünen (Shader): asymmetrisch, Kämme gewellt
       if(vB.z>.01&&farD>0.0){float wp=fbm3(vP*140.0)*9.0+fbm3(vP*600.0)*2.2;
         du=(duneP(dot(vP,vec3(.83,.18,.53))*1496.0+wp)*.8+duneP(dot(vP,vec3(-.3,.9,.3))*1047.0+wp*1.3)*.2)*(.6+.4*fbm3(vP*45.0));}
-      if(near>0.0||du>0.0){
-        // Sandrippeln: feine Wellen quer zum Wind, verzerrt; in der Wüste statt Grasrelief
-        float rip=0.0;if(vB.z>.01){float rp=dot(vP,vec3(.83,.18,.53))*52000.0+fbm3(vP*2600.0)*6.0;rip=(sin(rp)*.5+sin(rp*2.1+1.3)*.2)*(1.0-smoothstep(.12,.35,fp*52000.0*.159));}
-        float aaN=1.0-smoothstep(.12,.35,fp*30000.0*.159);float h=mix(relief(vP),rip*.35+vnoise(vP*30000.0)*.15*aaN,vB.z)*.00005*near*(.4+.6*mats)*land+vB.z*du*.00028*farD*land+vB.w*fbm3(vP*2400.0)*.00007*near*land;
+      if(land>0.0&&(near>0.0||du>0.0)){
+        float rip=0.0;if(vB.z>.01||bw>.01){float rp=dot(vP,vec3(.83,.18,.53))*52000.0+fbm3(vP*2600.0)*6.0;rip=(sin(rp)*.5+sin(rp*2.1+1.3)*.2)*(1.0-smoothstep(.12,.35,fp*52000.0*.159));}
+        float aaN=1.0-smoothstep(.12,.35,fp*30000.0*.159);float sw=clamp(vB.z+bw*.6,0.0,1.0);
+        float h=mix(relief(vP),rip*.35+vnoise(vP*30000.0)*.15*aaN,sw)*.00005*near*(.4+.6*mats)+vB.z*du*.00028*farD+vB.w*fbm3(vP*2400.0)*.00007*near
+          +vTu*(vnoise(vP*16000.0)*aaN*.6-poly*.8)*.00002*near;
         vec3 dpx=dFdx(vP),dpy=dFdy(vP),R1=cross(dpy,N),R2=cross(N,dpx);float det=dot(dpx,R1);
         vec3 grad=sign(det)*(dFdx(h)*R1+dFdy(h)*R2);N=normalize(abs(det)*N-grad);}
-      float m1=fbm3(vP*260.0),m2=fbm3(vP*1300.0),m3=vnoise(vP*7000.0);
       // (2) Grasland: sattes Grün, trockene Flecken, dunkle Senken, feines Rauschen
       vec3 gr=mix(vec3(.30,.47,.17),vec3(.47,.55,.22),smoothstep(-.25,.45,m1));
       gr=mix(gr,vec3(.20,.36,.12),smoothstep(.15,.55,m2)*.55);
@@ -359,17 +371,51 @@ const tMatS=new THREE.ShaderMaterial({
       vec3 mt=mix(rk,mix(vec3(.33,.41,.22),vec3(.46,.48,.30),m1*.5+.5),mead*.85);
       float snow=smoothstep(1.5,-3.5,vT+m2*4.0+m1*2.0)*(1.0-smoothstep(.17,.36,slope+m3*.05));
       mt=mix(mt,vec3(.88,.91,.96)*(.94+.08*m2),snow);
-      vec3 proc=(gr*vB.x+st*vB.y+de*vB.z+mt*vB.w)/max(1e-4,vB.x+vB.y+vB.z+vB.w);
+      // Tundra: Moos/Flechten graugrün, Zwergsträucher rotbraun, helle Flechtenflecken, Frostrinnen feucht-dunkel, Altschneeflecken
+      vec3 tu=mix(vec3(.43,.45,.33),vec3(.50,.47,.36),smoothstep(-.3,.4,m1));
+      tu=mix(tu,vec3(.44,.31,.23),smoothstep(.15,.6,m2)*.55);
+      tu=mix(tu,vec3(.70,.70,.60),smoothstep(.35,.75,fbm3(vP*5200.0))*.5*(.3+.7*near));
+      tu=mix(tu,vec3(.26,.32,.20),poly*.7);
+      float tc=clamp((1.0-vT)/12.0,0.0,1.0),tn=fbm3(vP*700.0)*.5+.5+m2*.1;float tsn=smoothstep(.74-.32*tc,.86-.32*tc,tn+m3*.03)*.95*(1.0-poly*.25);tu=mix(tu,vec3(.86,.89,.93),tsn);
+      vec3 proc=(gr*vB.x+st*vB.y+de*vB.z+mt*vB.w+tu*vTu)/max(1e-4,vB.x+vB.y+vB.z+vB.w+vTu);
       float m4=vnoise(vP*26000.0);proc*=.86+(.18*(m3*.5+.5)+.12*(m4*.5+.5))*near+.15*(1.0-near);
+      // Strand: warm Sand, kalt Kies; nasser Saum dunkler
+      vec3 be=mix(vec3(.80,.73,.56),vec3(.86,.80,.63),smoothstep(-.3,.5,m1))*(.94+.1*m3);
+      vec3 gv=mix(vec3(.47,.46,.43),vec3(.58,.56,.52),smoothstep(-.2,.5,m4))*(.9+.15*m3);
+      be=mix(be,gv,smoothstep(4.0,-2.0,vT));be*=1.0-.32*(1.0-smoothstep(.3,2.5,eP+m3*.6));
+      proc=mix(proc,be,bw);mats=max(mats,bw);
       // (3) Hangneigung: Erde, dann Fels
-      float sl=slope+.025*m2-vB.z*.12-vB.w*.6;
+      float sl=slope+.025*m2-vB.z*.12-vB.w*.6-bw*.12;
       proc=mix(proc,mix(vec3(.42,.34,.24),vec3(.55,.36,.24),vB.z),smoothstep(.05,.11,sl));
       proc=mix(proc,vec3(.48,.46,.43),smoothstep(.12,.2,sl));
-      vec3 base=mix(vC*(.92+.16*m2),proc,mats*land);
+      vec3 base=mix(vC*(.92+.16*m2),proc,mats);
       // (4) Licht: Sonne schräg, Himmel blau von oben, Boden warm von unten
       float dif=max(dot(N,sunL),0.0),sky=dot(N,up)*.5+.5;
       vec3 col=base*(mix(vec3(.22,.20,.18),vec3(.42,.47,.56),sky)+dif*vec3(1.0,.95,.85)*.95);
-      // (5) Dunst mit Entfernung
+      // (5) Wasser: Wellen-Normale, Farbe nach Tiefe (Rot wird zuerst geschluckt), Fresnel-Himmel, Sonnenglanz, Brandung
+      if(land<1.0){
+        float wn=1.0-smoothstep(.02,.3,dist);vec3 wq=vP*4200.0;float tt=time;
+        float wh=(vnoise(wq+vec3(tt*.35,0.0,tt*.2))*.6+vnoise(wq*2.7-vec3(0.0,tt*.5,tt*.3))*.3+vnoise(vP*900.0+tt*.05)*.4)*.000012*(.25+.75*wn)*(1.0-smoothstep(.2,.5,fp*4200.0*.43));
+        vec3 Nw=up,dpx=dFdx(vP),dpy=dFdy(vP),R1=cross(dpy,up),R2=cross(up,dpx);float det=dot(dpx,R1);
+        if(abs(det)>0.0)Nw=normalize(abs(det)*up-sign(det)*(dFdx(wh)*R1+dFdy(wh)*R2));
+        vec3 bed=mix(vec3(.72,.67,.50),vec3(.45,.47,.36),smoothstep(-.2,.5,m2))*(.85+.2*m3);
+        vec3 tr=exp(-depth*vec3(.06,.018,.011));
+        vec3 deep=mix(vec3(.04,.16,.30),vec3(.03,.10,.20),smoothstep(30.0,2500.0,depth));
+        float cold=smoothstep(2.0,-6.0,vT);deep=mix(deep,vec3(.10,.16,.20),cold*.6);
+        vec3 wc=bed*(.55+.45*max(dot(up,sunL),0.0))*tr+deep*(1.0-tr);
+        float F=.02+.98*pow(1.0-max(dot(V,Nw),0.0),5.0);
+        vec3 skyC=mix(vec3(.55,.66,.80),vec3(.75,.80,.86),cold);
+        wc=mix(wc,skyC,F*.8);
+        float sp=pow(max(dot(reflect(-V,Nw),sunL),0.0),180.0);wc+=vec3(1.0,.95,.85)*sp*.9;wc*=.92+.12*m1;
+        // Brandung: Schaumlinie am Ufer + Wellenbänder, die mit der Tiefe auflaufen
+        float fn=fbm3(vP*3000.0+vec3(0.0,tt*.1,0.0));
+        float aaB=1.0-smoothstep(.25,.6,fwE*.9/6.2832);
+        float band=smoothstep(.55,.95,sin(depth*.5+tt*1.6+fn*4.0))*(1.0-smoothstep(3.0,16.0,depth))*aaB;
+        float foam=max(1.0-smoothstep(.0,1.2+1.0*fn,depth),band*smoothstep(-.3,.3,fn+.1))*(.5+.5*wn);
+        wc=mix(wc,vec3(.93,.95,.96)*(.75+.25*max(dot(up,sunL),0.0)),foam*.85);
+        col=mix(wc,col,land);
+      }
+      // (6) Dunst mit Entfernung
       col=mix(col,haze,(1.0-exp(-dist*3.2))*.55);
       gl_FragColor=vec4(col,1.0);
     }`,
@@ -404,11 +450,11 @@ function duneProfile(ph){const s=ph/(2*Math.PI)-Math.floor(ph/(2*Math.PI));const
 function dune(d){const warp=nD(d,3,140)*9+nD(d,2,600)*2.2;
   const a=duneProfile(d.dot(DUNE_W)*DUNE_K+warp),b=duneProfile(d.dot(DUNE_W2)*DUNE_K*.7+warp*1.3);
   const mask=Math.min(1,Math.max(0,nD(d,2,45)*1.6+.75));return DUNE_M*(a*.75+b*.25*(1-mask*.5))*mask-DUNE_M*.3}
-const S={e:0,t:0,r:0,g:0,b:0,v:0,gw:0,sw:0,dw:0,mw:0};
+const S={e:0,t:0,r:0,g:0,b:0,v:0,gw:0,sw:0,dw:0,mw:0,tw:0};
 function sample(fid,d){
-  let ws=0,e=0,t=0,r=0,g=0,b=0,gw=0,sw=0,dw=0,mw=0,rw=0;
+  let ws=0,e=0,t=0,r=0,g=0,b=0,gw=0,sw=0,dw=0,mw=0,rw=0,tw=0;
   for(const j of cand[fid]){const c=faces[j].center,dx=d.x-c.x,dy=d.y-c.y,dz=d.z-c.z,w=W(Math.sqrt(dx*dx+dy*dy+dz*dz)/kR);
-    if(w<=0)continue;ws+=w;const f=faces[j];if(f.biome==='grass')gw+=w;else if(f.biome==='steppe')sw+=w;else if(f.biome==='desert')dw+=w;if(f.biome==='mount'||f.biome==='volcanic'){mw+=w;rw+=w}else if(f.biome==='plateau'){mw+=w;rw+=w*.35}else if(f.biome==='glacier'&&!f.water)rw+=w*.6;e+=w*f.elev;t+=w*f.temp;r+=w*fc[j][0];g+=w*fc[j][1];b+=w*fc[j][2]}
+    if(w<=0)continue;ws+=w;const f=faces[j];if(f.biome==='grass')gw+=w;else if(f.biome==='steppe')sw+=w;else if(f.biome==='desert')dw+=w;else if(f.biome==='tundra')tw+=w;if(f.biome==='mount'||f.biome==='volcanic'){mw+=w;rw+=w}else if(f.biome==='plateau'){mw+=w;rw+=w*.35}else if(f.biome==='glacier'&&!f.water)rw+=w*.6;e+=w*f.elev;t+=w*f.temp;r+=w*fc[j][0];g+=w*fc[j][1];b+=w*fc[j][2]}
   if(!(ws>0)){ws=1e-9}
   e/=ws;t/=ws;
   const amp=140+.28*Math.abs(e); // Relief: Gebirge rauer als Ebenen
@@ -416,7 +462,7 @@ function sample(fid,d){
   e+=amp*det;
   dw/=ws;if(dw>.02)e+=dw*dune(d);
   mw/=ws;rw/=ws;if(rw>.02)e+=rw*ridged(d);
-  S.gw=gw/ws;S.sw=sw/ws;S.dw=dw;S.mw=mw;S.e=e;S.v=nD(d,4,260);S.t=t-(e>0?amp*det*.0065:0);S.r=r/ws;S.g=g/ws;S.b=b/ws;return S;
+  S.tw=tw/ws;S.gw=gw/ws;S.sw=sw/ws;S.dw=dw;S.mw=mw;S.e=e;S.v=nD(d,4,260);S.t=t-(e>0?amp*det*.0065:0);S.r=r/ws;S.g=g/ws;S.b=b/ws;return S;
 }
 function vColor(s,out){
   out.setRGB(s.r,s.g,s.b);
@@ -441,9 +487,9 @@ function tileData(fid,n){
   const f=faces[fid],k=f.corners.length,Cc=f.center,pos=[],col=[],bio=[],clim=[],idx=[],map=new Map(),edge=[];
   const q=new THREE.Vector3(),d=new THREE.Vector3(),cc=new THREE.Color();
   const vert=(x,y,z,E)=>{const key=Math.round(x*1e6)+','+Math.round(y*1e6)+','+Math.round(z*1e6);let i=map.get(key);if(i!==undefined)return i;
-    q.set(x,y,z);d.copy(q).normalize();const s=E?edgeSample(E.A,E.B,E.u,E.res,E.owner):sample(fid,d),m=scaleOf(s.e);vColor(s,cc);
+    q.set(x,y,z);d.copy(q).normalize();const s=E?edgeSample(E.A,E.B,E.u,E.res,E.owner):sample(fid,d),m=scaleOf(Math.max(0,s.e));vColor(s,cc);
     i=pos.length/3;pos.push(x*m,y*m,z*m);col.push(cc.r,cc.g,cc.b);
-    const kb=Math.min(1,Math.max(0,(s.e-25)/50))*(s.t>-6?1:0)*(s.e<3200?1:0);bio.push(s.gw*kb,s.sw*kb,s.dw*Math.min(1,Math.max(0,(s.e-5)/30)),s.mw*Math.min(1,Math.max(0,(s.e-20)/60)));clim.push(s.t);map.set(key,i);return i};
+    const kb=Math.min(1,Math.max(0,(s.e-25)/50))*(s.t>-6?1:0)*(s.e<3200?1:0);bio.push(s.gw*kb,s.sw*kb,s.dw*Math.min(1,Math.max(0,(s.e-5)/30)),s.mw*Math.min(1,Math.max(0,(s.e-20)/60)));clim.push(s.t,s.tw*Math.min(1,Math.max(0,(s.e-2)/12))*(s.e<3200?1:0),s.e);map.set(key,i);return i};
   for(let t=0;t<k;t++){const A=f.corners[t],B=f.corners[(t+1)%k],g=[],nb=edgeNb[fid][t],res=Math.min(n,levelOf(nb)),owner=Math.min(fid,nb);
     // Richtung der Kante kanonisch (kleinere Facetten-ID zuerst), damit beide Seiten identisch rechnen
     const flip=owner!==fid,EA=flip?B:A,EB=flip?A:B;
@@ -455,15 +501,15 @@ function tileData(fid,n){
   }
   const mainIdx=idx.length,mainVerts=pos.length/3;const lp=[];
   for(const [a,b] of edge){ // Schürze nach innen/unten
-    const a2=pos.length/3;pos.push(pos[a*3]*.985,pos[a*3+1]*.985,pos[a*3+2]*.985);col.push(col[a*3]*.7,col[a*3+1]*.7,col[a*3+2]*.7);bio.push(bio[a*4],bio[a*4+1],bio[a*4+2],bio[a*4+3]);clim.push(clim[a]);
-    const b2=pos.length/3;pos.push(pos[b*3]*.985,pos[b*3+1]*.985,pos[b*3+2]*.985);col.push(col[b*3]*.7,col[b*3+1]*.7,col[b*3+2]*.7);bio.push(bio[b*4],bio[b*4+1],bio[b*4+2],bio[b*4+3]);clim.push(clim[b]);
+    const a2=pos.length/3;pos.push(pos[a*3]*.985,pos[a*3+1]*.985,pos[a*3+2]*.985);col.push(col[a*3]*.7,col[a*3+1]*.7,col[a*3+2]*.7);bio.push(bio[a*4],bio[a*4+1],bio[a*4+2],bio[a*4+3]);clim.push(clim[a*3],clim[a*3+1],clim[a*3+2]);
+    const b2=pos.length/3;pos.push(pos[b*3]*.985,pos[b*3+1]*.985,pos[b*3+2]*.985);col.push(col[b*3]*.7,col[b*3+1]*.7,col[b*3+2]*.7);bio.push(bio[b*4],bio[b*4+1],bio[b*4+2],bio[b*4+3]);clim.push(clim[b*3],clim[b*3+1],clim[b*3+2]);
     idx.push(a,a2,b,b,a2,b2);
     lp.push(pos[a*3]*1.0002,pos[a*3+1]*1.0002,pos[a*3+2]*1.0002,pos[b*3]*1.0002,pos[b*3+1]*1.0002,pos[b*3+2]*1.0002);
   }
   return {pos,col,bio,clim,idx,lp,mainIdx,mainVerts};
 }
 const tMat=new THREE.MeshLambertMaterial({vertexColors:true}),lMat=new THREE.LineBasicMaterial({color:0x0b1020,transparent:true,opacity:.2});
-function makeGeo(D){const g=new THREE.BufferGeometry();g.setAttribute('position',new THREE.Float32BufferAttribute(D.pos,3));g.setAttribute('color',new THREE.Float32BufferAttribute(D.col,3));g.setAttribute('bio',new THREE.Float32BufferAttribute(D.bio,4));g.setAttribute('clim',new THREE.Float32BufferAttribute(D.clim,1));
+function makeGeo(D){const g=new THREE.BufferGeometry();g.setAttribute('position',new THREE.Float32BufferAttribute(D.pos,3));g.setAttribute('color',new THREE.Float32BufferAttribute(D.col,3));g.setAttribute('bio',new THREE.Float32BufferAttribute(D.bio,4));g.setAttribute('clim',new THREE.Float32BufferAttribute(D.clim,3));
   // Normalen nur aus der Oberfläche, Schürzen übernehmen die Normale ihres oberen Punkts
   g.setIndex(D.idx.slice(0,D.mainIdx));g.computeVertexNormals();const nr=g.attributes.normal.array;
   for(let i=D.mainIdx;i<D.idx.length;i+=6){const a=D.idx[i],a2=D.idx[i+1],b=D.idx[i+2],b2=D.idx[i+5];for(let c=0;c<3;c++){nr[a2*3+c]=nr[a*3+c];nr[b2*3+c]=nr[b*3+c]}}
@@ -479,21 +525,18 @@ function buildTerrain(){
     P.push(...D.pos);Cl.push(...D.col);BI.push(...D.bio);CT.push(...D.clim);NR.push(...g.attributes.normal.array);g.dispose();for(const i of D.idx)I.push(i+o);L.push(...D.lp)}
   coarse.full=new Uint32Array(I);
   const cg=new THREE.BufferGeometry();cg.setAttribute('position',new THREE.Float32BufferAttribute(P,3));cg.setAttribute('color',new THREE.Float32BufferAttribute(Cl,3));
-  cg.setAttribute('normal',new THREE.Float32BufferAttribute(NR,3));cg.setAttribute('bio',new THREE.Float32BufferAttribute(BI,4));cg.setAttribute('clim',new THREE.Float32BufferAttribute(CT,1));cg.setIndex(new THREE.BufferAttribute(coarse.full,1));
+  cg.setAttribute('normal',new THREE.Float32BufferAttribute(NR,3));cg.setAttribute('bio',new THREE.Float32BufferAttribute(BI,4));cg.setAttribute('clim',new THREE.Float32BufferAttribute(CT,3));cg.setIndex(new THREE.BufferAttribute(coarse.full,1));
   coarse.mesh=new THREE.Mesh(cg,tMatS);
   const lg=new THREE.BufferGeometry();lg.setAttribute('position',new THREE.Float32BufferAttribute(L,3));coarse.lfull=L;
   coarse.lines=new THREE.LineSegments(lg,lMat);
-  // Wasser: das ebene Goldberg-Polyeder selbst ist der Meeresspiegel (Facetten intern flach)
-  const wp=[];faces.forEach(f=>{const k=f.corners.length;for(let i=0;i<k;i++){const a=f.corners[i],b=f.corners[(i+1)%k];wp.push(f.center.x,f.center.y,f.center.z,a.x,a.y,a.z,b.x,b.y,b.z)}});
-  const wg=new THREE.BufferGeometry();wg.setAttribute('position',new THREE.Float32BufferAttribute(wp,3));{const n=new Float32Array(wp.length);for(let i=0;i<wp.length;i+=3){const l=Math.hypot(wp[i],wp[i+1],wp[i+2]);n[i]=wp[i]/l;n[i+1]=wp[i+1]/l;n[i+2]=wp[i+2]/l}wg.setAttribute('normal',new THREE.BufferAttribute(n,3))}
-  water=new THREE.Mesh(wg,new THREE.MeshLambertMaterial({color:0x2a69a8,transparent:true,opacity:.8}));water.renderOrder=2;
-  planet.add(coarse.mesh,coarse.lines,water);terrainDirty=false;
+  // Wasser: Terrain-Punkte unter Meeresspiegel liegen auf r=1, Shader färbt nach Tiefe (Attribut clim.z)
+  planet.add(coarse.mesh,coarse.lines);terrainDirty=false;
   setTerrainVisible(terrainOn);
   console.log('terrain coarse ms',Math.round(performance.now()-t0));
 }
 function clearTerrain(){
   if(typeof grass!=='undefined'&&grass){planet.remove(grass);grass.geometry.dispose();grass=null;gCenter.set(9,9,9)}
-  if(coarse){planet.remove(coarse.mesh,coarse.lines,water);coarse.mesh.geometry.dispose();coarse.lines.geometry.dispose();water.geometry.dispose();coarse=null}
+  if(coarse){planet.remove(coarse.mesh,coarse.lines);coarse.mesh.geometry.dispose();coarse.lines.geometry.dispose();coarse=null}
   for(const t of tiles.values()){tileGrp.remove(t.mesh,t.lines);t.mesh.geometry.dispose();t.lines.geometry.dispose()}tiles.clear();
   if(selLine){planet.remove(selLine);selLine.geometry.dispose();selLine=null}
 }
@@ -506,7 +549,7 @@ function refreshCoarseIndex(){
 }
 function setTerrainVisible(on){
   mesh.visible=lines.visible=!on;arrows.visible=!on&&view==='plates';
-  if(coarse){coarse.mesh.visible=coarse.lines.visible=water.visible=on}tileGrp.visible=on;if(selLine)selLine.visible=on;
+  if(coarse){coarse.mesh.visible=coarse.lines.visible=on}tileGrp.visible=on;if(selLine)selLine.visible=on;
 }
 const camL=new THREE.Vector3();let lodTick=0;
 function updateLOD(){
@@ -744,14 +787,14 @@ function loop(){
   tiltNow=camera.userData.th;
   terrainTick();labelTick();grassTick(Math.min(.05,(performance.now()-lastF)/1000));
   const nr=Math.max(.0004,(dist-1)*.05);if(Math.abs(camera.near-nr)>1e-5){camera.near=nr;camera.updateProjectionMatrix()}
-  tMatS.uniforms.camL.value.copy(camera.position);planet.worldToLocal(tMatS.uniforms.camL.value);
+  tMatS.uniforms.camL.value.copy(camera.position);planet.worldToLocal(tMatS.uniforms.camL.value);tMatS.uniforms.time.value=performance.now()/1000;
   renderer.render(scene,camera);requestAnimationFrame(loop);
   // Auflösung automatisch senken, wenn das Gerät nicht hinterherkommt (Ziel ~40 fps)
   const now=performance.now();ftAvg=ftAvg*.95+(now-lastF)*.05;lastF=now;
   if(++fCount%90===0&&ftAvg>25&&pr>1){pr=Math.max(1,pr-.25);renderer.setPixelRatio(pr);resize()}
 }
 build();loop();
-window.__dbg=()=>[gS,dist,camera.position.toArray(),groundTarget()];window.__gb={get grass(){return grassInfo},focus:id=>{planet.quaternion.setFromUnitVectors(faces[id].center,new THREE.Vector3(0,0,1));northUp()},q:()=>planet.quaternion.toArray().map(v=>v.toFixed(6)).join(),tileMs:()=>{const t0=performance.now();for(let i=0;i<5;i++)tileData(i,32);return (performance.now()-t0)/5},dbg:()=>{let mx=0;for(const f of faces.slice(0,300))for(const g of f.neighbors){const A=f.corners[0];for(let t=0;t<=10;t++){const d=A.clone().normalize();const e1=sample(f.id,d).e,e2=sample(g,d).e;mx=Math.max(mx,Math.abs(e1-e2))}}return [mx,kR]},get terrain(){return {on:terrainOn,tiles:tiles.size}},zoomTo,get tilt(){return tiltNow*180/Math.PI},get faces(){return faces},pick,get selected(){return selected}};
+window.__dbg=()=>[gS,dist,camera.position.toArray(),groundTarget()];window.__gb={get grass(){return grassInfo},focus:id=>{planet.quaternion.setFromUnitVectors(faces[id].center,new THREE.Vector3(0,0,1));northUp()},eAt:(id,x,y,z)=>sample(id,new THREE.Vector3(x,y,z).normalize()).e,focusV:(x,y,z)=>{planet.quaternion.setFromUnitVectors(new THREE.Vector3(x,y,z).normalize(),new THREE.Vector3(0,0,1));northUp()},q:()=>planet.quaternion.toArray().map(v=>v.toFixed(6)).join(),tileMs:()=>{const t0=performance.now();for(let i=0;i<5;i++)tileData(i,32);return (performance.now()-t0)/5},dbg:()=>{let mx=0;for(const f of faces.slice(0,300))for(const g of f.neighbors){const A=f.corners[0];for(let t=0;t<=10;t++){const d=A.clone().normalize();const e1=sample(f.id,d).e,e2=sample(g,d).e;mx=Math.max(mx,Math.abs(e1-e2))}}return [mx,kR]},get terrain(){return {on:terrainOn,tiles:tiles.size}},zoomTo,get tilt(){return tiltNow*180/Math.PI},get faces(){return faces},pick,get selected(){return selected}};
 }
 </script>
 </body>
