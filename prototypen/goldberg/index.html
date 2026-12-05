@@ -315,10 +315,10 @@ float vnoise(vec3 x){vec3 i=floor(x),f=fract(x);f=f*f*(3.0-2.0*f);
 float fbm3(vec3 p){return .55*vnoise(p)+.3*vnoise(p*2.03+7.1)+.15*vnoise(p*4.11+3.3);}
 `;
 const tMatS=new THREE.ShaderMaterial({
-  uniforms:{sunL:{value:new THREE.Vector3()},camL:{value:new THREE.Vector3()},haze:{value:new THREE.Color('#9fb6d0')},time:{value:0}},
-  vertexShader:`attribute vec3 color;attribute vec4 bio;attribute vec3 clim;varying vec3 vP,vN,vC;varying vec4 vB;varying float vT,vTu,vE;
-    void main(){vT=clim.x;vTu=clim.y;vE=clim.z;vP=position;vN=normal;vC=color;vB=bio;gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.0);}`,
-  fragmentShader:`precision highp float;uniform vec3 sunL,camL,haze;uniform float time;varying vec3 vP,vN,vC;varying vec4 vB;varying float vT,vTu,vE;
+  uniforms:{sunL:{value:new THREE.Vector3()},camL:{value:new THREE.Vector3()},haze:{value:new THREE.Color('#9fb6d0')},time:{value:0},tCen:{value:new THREE.Vector3(9,9,9)},tR:{value:.016},tGrow:{value:0}},
+  vertexShader:`attribute vec3 color;attribute vec4 bio;attribute vec4 clim;varying vec3 vP,vN,vC;varying vec4 vB;varying float vT,vTu,vE,vFo;
+    void main(){vT=clim.x;vTu=clim.y;vE=clim.z;vFo=clim.w;vP=position;vN=normal;vC=color;vB=bio;gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.0);}`,
+  fragmentShader:`precision highp float;uniform vec3 sunL,camL,haze;uniform float time,tR,tGrow;uniform vec3 tCen;varying vec3 vP,vN,vC;varying vec4 vB;varying float vT,vTu,vE,vFo;
     ${NOISE_GLSL}
     float duneP(float ph){float s=fract(ph/6.2831853);float x=s<.78?s/.78:(1.0-s)/.22;return x*x*(3.0-2.0*x);}
     float relief(vec3 p){return fbm3(p*900.0)*.65+fbm3(p*3600.0)*.3+vnoise(p*11000.0)*.05;}
@@ -328,6 +328,10 @@ const tMatS=new THREE.ShaderMaterial({
       for(int a=-1;a<=1;a++)for(int b=-1;b<=1;b++)for(int c=-1;c<=1;c++){vec3 g=vec3(float(a),float(b),float(c));vec3 r=g+h3(i+g)*.85-f;float d=dot(r,r);
         if(d<d1){d2=d1;d1=d;}else if(d<d2)d2=d;}
       return sqrt(d2)-sqrt(d1);}
+    vec2 vor2(vec3 x){vec3 i=floor(x),f=fract(x);float d1=8.0,id=0.0;
+      for(int a=-1;a<=1;a++)for(int b=-1;b<=1;b++)for(int c=-1;c<=1;c++){vec3 g=vec3(float(a),float(b),float(c));vec3 o=h3(i+g);vec3 r=g+o*.8-f;float d=dot(r,r);
+        if(d<d1){d1=d;id=o.x;}}
+      return vec2(sqrt(d1),id);}
     void main(){
       vec3 N=normalize(vN),up=normalize(vP);float dist=length(camL-vP);vec3 V=normalize(camL-vP);
       float near=1.0-smoothstep(.03,.25,dist); // Detail nur in der Nähe rechnen
@@ -335,22 +339,27 @@ const tMatS=new THREE.ShaderMaterial({
       // Uferlinie pro Pixel verwackeln, damit sie nicht den Dreieckskanten folgt
       float eP=vE+(fbm3(vP*18000.0)*5.0+vnoise(vP*55000.0)*1.5)*(1.0-smoothstep(.02,.12,dist))*(1.0-smoothstep(60.0,120.0,abs(vE)));
       float fwE=max(fwidth(eP),.01);float land=smoothstep(-fwE,fwE,eP),depth=max(0.0,-eP);
-      float mats=clamp(vB.x+vB.y+vB.z+vB.w+vTu,0.0,1.0);
+      float mats=clamp(vB.x+vB.y+vB.z+vB.w+vTu+smoothstep(.25,.65,vFo),0.0,1.0);
       float fp=length(fwidth(vP)); // Pixelgröße in Weltmaß, gegen Flimmern
       float farD=1.0-smoothstep(.2,.5,dist),du=0.0;
       float m1=fbm3(vP*260.0),m2=fbm3(vP*1300.0),m3=vnoise(vP*7000.0);
       // Frostpolygone (Tundra): Zellen ~1/9000, Rinnen dazwischen
       float poly=0.0;if(vTu>.01&&near>0.0){float aaP=1.0-smoothstep(.15,.4,fp*9000.0);poly=(1.0-smoothstep(.0,.16,vor(vP*9000.0)+vnoise(vP*40000.0)*.04))*aaP;}
       // Strand: wenige Meter über dem Meer, Breite schwankt
+      // Wald: Kronendach als Ersatz (Impostor) für ferne Bäume; nah stehen instanzierte Bäume, dort Waldboden
+      float fo=smoothstep(.25,.65,vFo)*land,tIn=tGrow*(1.0-smoothstep(tR*.55,tR*.95,length(vP-tCen)));
+      float cano=fo*(1.0-tIn);vec2 cr=vec2(1.0,0.0);float aaC=1.0-smoothstep(.2,.45,fp*2600.0);
+      if(cano>0.0)cr=vor2(vP*2600.0+fbm3(vP*900.0)*.6);
       float bw=(1.0-smoothstep(12.0,45.0,eP+m2*14.0+m1*8.0))*land;
       // Dünen (Shader): asymmetrisch, Kämme gewellt
       if(vB.z>.01&&farD>0.0){float wp=fbm3(vP*140.0)*9.0+fbm3(vP*600.0)*2.2;
         du=(duneP(dot(vP,vec3(.83,.18,.53))*1496.0+wp)*.8+duneP(dot(vP,vec3(-.3,.9,.3))*1047.0+wp*1.3)*.2)*(.6+.4*fbm3(vP*45.0));}
-      if(land>0.0&&(near>0.0||du>0.0)){
+      if(land>0.0&&(near>0.0||du>0.0||cano>0.0)){
         float rip=0.0;if(vB.z>.01||bw>.01){float rp=dot(vP,vec3(.83,.18,.53))*52000.0+fbm3(vP*2600.0)*6.0;rip=(sin(rp)*.5+sin(rp*2.1+1.3)*.2)*(1.0-smoothstep(.12,.35,fp*52000.0*.159));}
         float aaN=1.0-smoothstep(.12,.35,fp*30000.0*.159);float sw=clamp(vB.z+bw*.6,0.0,1.0);
         float h=mix(relief(vP),rip*.35+vnoise(vP*30000.0)*.15*aaN,sw)*.00005*near*(.4+.6*mats)+vB.z*du*.00028*farD+vB.w*fbm3(vP*2400.0)*.00007*near
-          +vTu*(vnoise(vP*16000.0)*aaN*.6-poly*.8)*.00002*near;
+          +vTu*(vnoise(vP*16000.0)*aaN*.6-poly*.8)*.00002*near
+          +cano*(1.0-cr.x*cr.x)*aaC*.00012*farD+cano*vnoise(vP*11000.0)*.000015*near;
         vec3 dpx=dFdx(vP),dpy=dFdy(vP),R1=cross(dpy,N),R2=cross(N,dpx);float det=dot(dpx,R1);
         vec3 grad=sign(det)*(dFdx(h)*R1+dFdy(h)*R2);N=normalize(abs(det)*N-grad);}
       // (2) Grasland: sattes Grün, trockene Flecken, dunkle Senken, feines Rauschen
@@ -377,7 +386,12 @@ const tMatS=new THREE.ShaderMaterial({
       tu=mix(tu,vec3(.70,.70,.60),smoothstep(.35,.75,fbm3(vP*5200.0))*.5*(.3+.7*near));
       tu=mix(tu,vec3(.26,.32,.20),poly*.7);
       float tc=clamp((1.0-vT)/12.0,0.0,1.0),tn=fbm3(vP*700.0)*.5+.5+m2*.1;float tsn=smoothstep(.74-.32*tc,.86-.32*tc,tn+m3*.03)*.95*(1.0-poly*.25);tu=mix(tu,vec3(.86,.89,.93),tsn);
-      vec3 proc=(gr*vB.x+st*vB.y+de*vB.z+mt*vB.w+tu*vTu)/max(1e-4,vB.x+vB.y+vB.z+vB.w+vTu);
+      // Wald: Kronen Laub (hell-/mittelgrün) gemischt mit Nadelbäumen (dunkel), Lücken schattig; darunter Waldboden (Laubstreu, Moos)
+      vec3 lf=mix(vec3(.24,.36,.13),vec3(.36,.45,.17),fract(cr.y*7.3));lf=mix(lf,vec3(.13,.24,.13),step(.68,cr.y)*smoothstep(-.2,.3,m1));
+      lf*=mix(1.0,.55+.55*(1.0-cr.x),aaC);lf*=.9+.15*m3;
+      vec3 fl=mix(vec3(.30,.26,.17),vec3(.24,.30,.15),smoothstep(-.2,.4,m2))*(.85+.2*m3);
+      vec3 fot=mix(fl,lf,cano/max(fo,1e-3));
+      vec3 proc=(gr*vB.x+st*vB.y+de*vB.z+mt*vB.w+tu*vTu+fot*fo)/max(1e-4,vB.x+vB.y+vB.z+vB.w+vTu+fo);
       float m4=vnoise(vP*26000.0);proc*=.86+(.18*(m3*.5+.5)+.12*(m4*.5+.5))*near+.15*(1.0-near);
       // Strand: warm Sand, kalt Kies; nasser Saum dunkler
       vec3 be=mix(vec3(.80,.73,.56),vec3(.86,.80,.63),smoothstep(-.3,.5,m1))*(.94+.1*m3);
@@ -385,7 +399,7 @@ const tMatS=new THREE.ShaderMaterial({
       be=mix(be,gv,smoothstep(4.0,-2.0,vT));be*=1.0-.32*(1.0-smoothstep(.3,2.5,eP+m3*.6));
       proc=mix(proc,be,bw);mats=max(mats,bw);
       // (3) Hangneigung: Erde, dann Fels
-      float sl=slope+.025*m2-vB.z*.12-vB.w*.6-bw*.12;
+      float sl=slope+.025*m2-vB.z*.12-vB.w*.6-bw*.12-fo*.16;
       proc=mix(proc,mix(vec3(.42,.34,.24),vec3(.55,.36,.24),vB.z),smoothstep(.05,.11,sl));
       proc=mix(proc,vec3(.48,.46,.43),smoothstep(.12,.2,sl));
       vec3 base=mix(vC*(.92+.16*m2),proc,mats);
@@ -450,11 +464,11 @@ function duneProfile(ph){const s=ph/(2*Math.PI)-Math.floor(ph/(2*Math.PI));const
 function dune(d){const warp=nD(d,3,140)*9+nD(d,2,600)*2.2;
   const a=duneProfile(d.dot(DUNE_W)*DUNE_K+warp),b=duneProfile(d.dot(DUNE_W2)*DUNE_K*.7+warp*1.3);
   const mask=Math.min(1,Math.max(0,nD(d,2,45)*1.6+.75));return DUNE_M*(a*.75+b*.25*(1-mask*.5))*mask-DUNE_M*.3}
-const S={e:0,t:0,r:0,g:0,b:0,v:0,gw:0,sw:0,dw:0,mw:0,tw:0};
+const S={e:0,t:0,r:0,g:0,b:0,v:0,gw:0,sw:0,dw:0,mw:0,tw:0,fw:0};
 function sample(fid,d){
-  let ws=0,e=0,t=0,r=0,g=0,b=0,gw=0,sw=0,dw=0,mw=0,rw=0,tw=0;
+  let ws=0,e=0,t=0,r=0,g=0,b=0,gw=0,sw=0,dw=0,mw=0,rw=0,tw=0,fw=0;
   for(const j of cand[fid]){const c=faces[j].center,dx=d.x-c.x,dy=d.y-c.y,dz=d.z-c.z,w=W(Math.sqrt(dx*dx+dy*dy+dz*dz)/kR);
-    if(w<=0)continue;ws+=w;const f=faces[j];if(f.biome==='grass')gw+=w;else if(f.biome==='steppe')sw+=w;else if(f.biome==='desert')dw+=w;else if(f.biome==='tundra')tw+=w;if(f.biome==='mount'||f.biome==='volcanic'){mw+=w;rw+=w}else if(f.biome==='plateau'){mw+=w;rw+=w*.35}else if(f.biome==='glacier'&&!f.water)rw+=w*.6;e+=w*f.elev;t+=w*f.temp;r+=w*fc[j][0];g+=w*fc[j][1];b+=w*fc[j][2]}
+    if(w<=0)continue;ws+=w;const f=faces[j];if(f.biome==='grass')gw+=w;else if(f.biome==='steppe')sw+=w;else if(f.biome==='desert')dw+=w;else if(f.biome==='tundra')tw+=w;else if(f.biome==='forest')fw+=w;if(f.biome==='mount'||f.biome==='volcanic'){mw+=w;rw+=w}else if(f.biome==='plateau'){mw+=w;rw+=w*.35}else if(f.biome==='glacier'&&!f.water)rw+=w*.6;e+=w*f.elev;t+=w*f.temp;r+=w*fc[j][0];g+=w*fc[j][1];b+=w*fc[j][2]}
   if(!(ws>0)){ws=1e-9}
   e/=ws;t/=ws;
   const amp=140+.28*Math.abs(e); // Relief: Gebirge rauer als Ebenen
@@ -462,7 +476,7 @@ function sample(fid,d){
   e+=amp*det;
   dw/=ws;if(dw>.02)e+=dw*dune(d);
   mw/=ws;rw/=ws;if(rw>.02)e+=rw*ridged(d);
-  S.tw=tw/ws;S.gw=gw/ws;S.sw=sw/ws;S.dw=dw;S.mw=mw;S.e=e;S.v=nD(d,4,260);S.t=t-(e>0?amp*det*.0065:0);S.r=r/ws;S.g=g/ws;S.b=b/ws;return S;
+  S.tw=tw/ws;S.fw=fw/ws;S.gw=gw/ws;S.sw=sw/ws;S.dw=dw;S.mw=mw;S.e=e;S.v=nD(d,4,260);S.t=t-(e>0?amp*det*.0065:0);S.r=r/ws;S.g=g/ws;S.b=b/ws;return S;
 }
 function vColor(s,out){
   out.setRGB(s.r,s.g,s.b);
@@ -489,7 +503,7 @@ function tileData(fid,n){
   const vert=(x,y,z,E)=>{const key=Math.round(x*1e6)+','+Math.round(y*1e6)+','+Math.round(z*1e6);let i=map.get(key);if(i!==undefined)return i;
     q.set(x,y,z);d.copy(q).normalize();const s=E?edgeSample(E.A,E.B,E.u,E.res,E.owner):sample(fid,d),m=scaleOf(Math.max(0,s.e));vColor(s,cc);
     i=pos.length/3;pos.push(x*m,y*m,z*m);col.push(cc.r,cc.g,cc.b);
-    const kb=Math.min(1,Math.max(0,(s.e-25)/50))*(s.t>-6?1:0)*(s.e<3200?1:0);bio.push(s.gw*kb,s.sw*kb,s.dw*Math.min(1,Math.max(0,(s.e-5)/30)),s.mw*Math.min(1,Math.max(0,(s.e-20)/60)));clim.push(s.t,s.tw*Math.min(1,Math.max(0,(s.e-2)/12))*(s.e<3200?1:0),s.e);map.set(key,i);return i};
+    const kb=Math.min(1,Math.max(0,(s.e-25)/50))*(s.t>-6?1:0)*(s.e<3200?1:0);bio.push(s.gw*kb,s.sw*kb,s.dw*Math.min(1,Math.max(0,(s.e-5)/30)),s.mw*Math.min(1,Math.max(0,(s.e-20)/60)));clim.push(s.t,s.tw*Math.min(1,Math.max(0,(s.e-2)/12))*(s.e<3200?1:0),s.e,s.fw*Math.min(1,Math.max(0,(s.e-6)/20)));map.set(key,i);return i};
   for(let t=0;t<k;t++){const A=f.corners[t],B=f.corners[(t+1)%k],g=[],nb=edgeNb[fid][t],res=Math.min(n,levelOf(nb)),owner=Math.min(fid,nb);
     // Richtung der Kante kanonisch (kleinere Facetten-ID zuerst), damit beide Seiten identisch rechnen
     const flip=owner!==fid,EA=flip?B:A,EB=flip?A:B;
@@ -501,15 +515,15 @@ function tileData(fid,n){
   }
   const mainIdx=idx.length,mainVerts=pos.length/3;const lp=[];
   for(const [a,b] of edge){ // Schürze nach innen/unten
-    const a2=pos.length/3;pos.push(pos[a*3]*.985,pos[a*3+1]*.985,pos[a*3+2]*.985);col.push(col[a*3]*.7,col[a*3+1]*.7,col[a*3+2]*.7);bio.push(bio[a*4],bio[a*4+1],bio[a*4+2],bio[a*4+3]);clim.push(clim[a*3],clim[a*3+1],clim[a*3+2]);
-    const b2=pos.length/3;pos.push(pos[b*3]*.985,pos[b*3+1]*.985,pos[b*3+2]*.985);col.push(col[b*3]*.7,col[b*3+1]*.7,col[b*3+2]*.7);bio.push(bio[b*4],bio[b*4+1],bio[b*4+2],bio[b*4+3]);clim.push(clim[b*3],clim[b*3+1],clim[b*3+2]);
+    const a2=pos.length/3;pos.push(pos[a*3]*.985,pos[a*3+1]*.985,pos[a*3+2]*.985);col.push(col[a*3]*.7,col[a*3+1]*.7,col[a*3+2]*.7);bio.push(bio[a*4],bio[a*4+1],bio[a*4+2],bio[a*4+3]);clim.push(clim[a*4],clim[a*4+1],clim[a*4+2],clim[a*4+3]);
+    const b2=pos.length/3;pos.push(pos[b*3]*.985,pos[b*3+1]*.985,pos[b*3+2]*.985);col.push(col[b*3]*.7,col[b*3+1]*.7,col[b*3+2]*.7);bio.push(bio[b*4],bio[b*4+1],bio[b*4+2],bio[b*4+3]);clim.push(clim[b*4],clim[b*4+1],clim[b*4+2],clim[b*4+3]);
     idx.push(a,a2,b,b,a2,b2);
     lp.push(pos[a*3]*1.0002,pos[a*3+1]*1.0002,pos[a*3+2]*1.0002,pos[b*3]*1.0002,pos[b*3+1]*1.0002,pos[b*3+2]*1.0002);
   }
   return {pos,col,bio,clim,idx,lp,mainIdx,mainVerts};
 }
 const tMat=new THREE.MeshLambertMaterial({vertexColors:true}),lMat=new THREE.LineBasicMaterial({color:0x0b1020,transparent:true,opacity:.2});
-function makeGeo(D){const g=new THREE.BufferGeometry();g.setAttribute('position',new THREE.Float32BufferAttribute(D.pos,3));g.setAttribute('color',new THREE.Float32BufferAttribute(D.col,3));g.setAttribute('bio',new THREE.Float32BufferAttribute(D.bio,4));g.setAttribute('clim',new THREE.Float32BufferAttribute(D.clim,3));
+function makeGeo(D){const g=new THREE.BufferGeometry();g.setAttribute('position',new THREE.Float32BufferAttribute(D.pos,3));g.setAttribute('color',new THREE.Float32BufferAttribute(D.col,3));g.setAttribute('bio',new THREE.Float32BufferAttribute(D.bio,4));g.setAttribute('clim',new THREE.Float32BufferAttribute(D.clim,4));
   // Normalen nur aus der Oberfläche, Schürzen übernehmen die Normale ihres oberen Punkts
   g.setIndex(D.idx.slice(0,D.mainIdx));g.computeVertexNormals();const nr=g.attributes.normal.array;
   for(let i=D.mainIdx;i<D.idx.length;i+=6){const a=D.idx[i],a2=D.idx[i+1],b=D.idx[i+2],b2=D.idx[i+5];for(let c=0;c<3;c++){nr[a2*3+c]=nr[a*3+c];nr[b2*3+c]=nr[b*3+c]}}
@@ -525,7 +539,7 @@ function buildTerrain(){
     P.push(...D.pos);Cl.push(...D.col);BI.push(...D.bio);CT.push(...D.clim);NR.push(...g.attributes.normal.array);g.dispose();for(const i of D.idx)I.push(i+o);L.push(...D.lp)}
   coarse.full=new Uint32Array(I);
   const cg=new THREE.BufferGeometry();cg.setAttribute('position',new THREE.Float32BufferAttribute(P,3));cg.setAttribute('color',new THREE.Float32BufferAttribute(Cl,3));
-  cg.setAttribute('normal',new THREE.Float32BufferAttribute(NR,3));cg.setAttribute('bio',new THREE.Float32BufferAttribute(BI,4));cg.setAttribute('clim',new THREE.Float32BufferAttribute(CT,3));cg.setIndex(new THREE.BufferAttribute(coarse.full,1));
+  cg.setAttribute('normal',new THREE.Float32BufferAttribute(NR,3));cg.setAttribute('bio',new THREE.Float32BufferAttribute(BI,4));cg.setAttribute('clim',new THREE.Float32BufferAttribute(CT,4));cg.setIndex(new THREE.BufferAttribute(coarse.full,1));
   coarse.mesh=new THREE.Mesh(cg,tMatS);
   const lg=new THREE.BufferGeometry();lg.setAttribute('position',new THREE.Float32BufferAttribute(L,3));coarse.lfull=L;
   coarse.lines=new THREE.LineSegments(lg,lMat);
@@ -536,6 +550,7 @@ function buildTerrain(){
 }
 function clearTerrain(){
   if(typeof grass!=='undefined'&&grass){planet.remove(grass);grass.geometry.dispose();grass=null;gCenter.set(9,9,9)}
+  if(typeof trees!=='undefined'){for(const t of trees){planet.remove(t);t.geometry.dispose()}trees=[];tCenter.set(9,9,9)}
   if(coarse){planet.remove(coarse.mesh,coarse.lines);coarse.mesh.geometry.dispose();coarse.lines.geometry.dispose();coarse=null}
   for(const t of tiles.values()){tileGrp.remove(t.mesh,t.lines);t.mesh.geometry.dispose();t.lines.geometry.dispose()}tiles.clear();
   if(selLine){planet.remove(selLine);selLine.geometry.dispose();selLine=null}
@@ -682,6 +697,76 @@ function grassTick(dt){
   grass.visible=true;gTime+=dt;grassMat.uniforms.grow.value=Math.min(1,Math.max(0,(G_ALT-(dist-1))/(G_ALT*.4)));grassMat.uniforms.time.value=gTime;grassMat.uniforms.cenL.value.copy(gDir).multiplyScalar(gS);
 }
 
+// ---------- Bäume: instanziert nur nah an der Kamera, weiter weg übernimmt das Kronendach im Terrain-Shader ----------
+const T_R=.016,T_S=.00042,T_ALT=.032,T_H=.0011,T_MAX=12000;
+let trees=[],tCenter=new THREE.Vector3(9,9,9),treeInfo={n:0,ms:0};
+const treeMat=new THREE.ShaderMaterial({
+  uniforms:{grow:{value:1},time:{value:0},sunL:tMatS.uniforms.sunL,camL:tMatS.uniforms.camL,cenL:{value:new THREE.Vector3()},R:{value:T_R},haze:tMatS.uniforms.haze},
+  vertexShader:`attribute vec3 iPos;attribute vec4 iP;attribute float part;uniform float time,R,grow;uniform vec3 cenL,camL;varying vec3 vNw,vUp,vL;varying float vDist,vPart,vY;varying vec4 vI;
+    void main(){vL=position*vec3(1.0,1.0,1.0)+iP.z*10.0;vec3 up=normalize(iPos);vec3 t0=normalize(cross(abs(up.y)>.98?vec3(1,0,0):vec3(0,1,0),up)),t1=cross(up,t0);
+      float c=cos(iP.x),s=sin(iP.x);vec3 bx=t0*c+t1*s,bz=-t0*s+t1*c;
+      float fade=1.0-smoothstep(R*.55,R*.95,length(iPos-cenL));float h=iP.y*fade*grow;
+      float w=sin(time*.9+dot(iPos,vec3(3000.,2000.,2500.)))*.025*position.y*position.y;
+      vec3 p=iPos+(bx*position.x+bz*position.z)*h*iP.w+up*position.y*h+t0*w*h;
+      vNw=normalize(bx*normal.x+bz*normal.z+up*normal.y);vUp=up;vPart=part;vY=position.y;vI=iP;vDist=length(camL-p);
+      gl_Position=projectionMatrix*modelViewMatrix*vec4(p,1.0);}`,
+  fragmentShader:`uniform vec3 sunL,haze;varying vec3 vNw,vUp,vL;varying float vDist,vPart,vY;varying vec4 vI;
+    ${NOISE_GLSL}
+    void main(){float v=fract(vI.z*13.7),ln=vnoise(vL*22.0)*.6+vnoise(vL*55.0)*.4;
+      vec3 leaf=vI.z<.65?mix(vec3(.22,.34,.12),vec3(.38,.47,.17),v):mix(vec3(.10,.20,.11),vec3(.16,.27,.15),v);
+      vec3 base=mix(vec3(.25,.19,.13),leaf*(.75+.35*vY)*(.86+.3*ln),vPart);
+      vec3 N=normalize(vNw);float dif=max(dot(N,sunL),0.0),sky=dot(N,vUp)*.5+.5;
+      float ao=mix(.55,1.0,smoothstep(.2,1.0,vY));
+      vec3 col=base*(mix(vec3(.20,.19,.17),vec3(.40,.45,.54),sky)*ao+dif*vec3(1.0,.95,.85)*.9);
+      col=mix(col,haze,(1.0-exp(-vDist*3.2))*.55);gl_FragColor=vec4(col,1.0);}`
+});
+function treeGeo(conifer){ // Stamm (Sechseck-Prisma) + Krone (Laub: unregelmäßige Kugel, Nadel: zwei Kegel)
+  const P=[],N=[],A=[],I=[];
+  const add=(g,part,c)=>{g=g.index?g.toNonIndexed():g;g.computeVertexNormals();const o=P.length/3,p=g.attributes.position.array,n=g.attributes.normal.array,r=new THREE.Vector3(),m=new THREE.Vector3();
+    for(let i=0;i<p.length;i+=3){m.set(n[i],n[i+1],n[i+2]);if(c){r.set(p[i]-c[0],p[i+1]-c[1],p[i+2]-c[2]).normalize();m.lerp(r,.75).normalize()}
+      P.push(p[i],p[i+1],p[i+2]);N.push(m.x,m.y,m.z);A.push(part);I.push(o+i/3)}g.dispose()};
+  const tr=new THREE.CylinderGeometry(.035,.05,conifer?.3:.42,6,1,true);tr.translate(0,conifer?.15:.21,0);add(tr,0);
+  if(conifer){const a=new THREE.ConeGeometry(.2,.62,7,1);a.translate(0,.48,0);add(a,1,[0,.3,0]);const b=new THREE.ConeGeometry(.14,.42,7,1);b.translate(0,.8,0);add(b,1,[0,.65,0])}
+  else{const c=new THREE.IcosahedronGeometry(.3,1),q=c.attributes.position.array;
+    for(let i=0;i<q.length;i+=3){const k=1+.16*Math.sin(q[i]*17+q[i+1]*11)*Math.cos(q[i+2]*13+q[i]*5);q[i]*=k;q[i+1]*=k*.9;q[i+2]*=k}
+    c.translate(0,.66,0);add(c,1,[0,.66,0]);
+    const d=new THREE.IcosahedronGeometry(.19,1);d.translate(.12,.5,.08);add(d,1,[.12,.5,.08])}
+  const g=new THREE.InstancedBufferGeometry();g.setAttribute('position',new THREE.Float32BufferAttribute(P,3));g.setAttribute('normal',new THREE.Float32BufferAttribute(N,3));
+  g.setAttribute('part',new THREE.Float32BufferAttribute(A,1));g.setIndex(I);return g;
+}
+function buildTrees(C){
+  const t0=performance.now(),L=[[],[]],M=[[],[]],e=new THREE.Vector3(),n=new THREE.Vector3(),q=new THREE.Vector3(),d=new THREE.Vector3(),Y=new THREE.Vector3(0,1,0),X=new THREE.Vector3(1,0,0);
+  const near=faces.filter(f=>f.center.distanceTo(C)<T_R+kR);let cnt=0;
+  for(const f of near){
+    if(f.water)continue;
+    e.crossVectors(Math.abs(f.center.y)>.98?X:Y,f.center).normalize();n.crossVectors(f.center,e);
+    const cp=C.clone().multiplyScalar(1/C.dot(f.center)),cu=cp.clone().sub(f.center).dot(e),cv=cp.clone().sub(f.center).dot(n);
+    const i0=Math.floor((cu-T_R)/T_S),i1=Math.ceil((cu+T_R)/T_S),j0=Math.floor((cv-T_R)/T_S),j1=Math.ceil((cv+T_R)/T_S);
+    for(let i=i0;i<=i1;i++)for(let j=j0;j<=j1;j++){
+      let hsh=Math.imul(i*19349663^j*83492791^f.id*73856093,2654435761)>>>0;const rnd=()=>(hsh=Math.imul(hsh^hsh>>>15,2246822507)>>>0,hsh/4294967296);
+      const u=(i+.15+.7*rnd())*T_S,v=(j+.15+.7*rnd())*T_S;if((u-cu)**2+(v-cv)**2>T_R*T_R)continue;
+      q.copy(f.center).addScaledVector(e,u).addScaledVector(n,v);d.copy(q).normalize();
+      let own=true;const df=d.dot(f.center);for(const k of f.neighbors)if(d.dot(faces[k].center)>df){own=false;break}if(!own)continue;
+      const s=sample(f.id,d),fo=s.fw*Math.min(1,Math.max(0,(s.e-6)/20)),p=Math.min(1,Math.max(0,(fo-.25)/.4));
+      if(p<=0||rnd()>p*.92)continue;
+      const kind=rnd(),con=kind>=.65?1:0;q.multiplyScalar(scaleOf(s.e)-.00002);
+      L[con].push(q.x,q.y,q.z);M[con].push(rnd()*6.283,T_H*(.7+.55*rnd())*(con?1.1:1),kind,.8+.4*rnd());
+      if(++cnt>=T_MAX)break;
+    }
+  }
+  for(const t of trees){planet.remove(t);t.geometry.dispose()}trees=[];
+  for(let k=0;k<2;k++){if(!L[k].length)continue;const g=treeGeo(k===1);g.setAttribute('iPos',new THREE.InstancedBufferAttribute(new Float32Array(L[k]),3));g.setAttribute('iP',new THREE.InstancedBufferAttribute(new Float32Array(M[k]),4));
+    g.instanceCount=L[k].length/3;const m=new THREE.Mesh(g,treeMat);m.frustumCulled=false;planet.add(m);trees.push(m)}
+  tCenter.copy(C);treeInfo={n:cnt,ms:Math.round(performance.now()-t0)};
+}
+function treeTick(t){
+  const on=terrainOn&&coarse&&(dist-1)<T_ALT&&view==='biome';
+  const gr=on?Math.min(1,Math.max(0,(T_ALT-(dist-1))/(T_ALT*.35))):0;tMatS.uniforms.tGrow.value=gr;
+  if(!on){for(const m of trees)m.visible=false;return}
+  if(tCenter.angleTo(gDir)>T_R*.3)buildTrees(gDir.clone());
+  for(const m of trees)m.visible=true;treeMat.uniforms.grow.value=gr;treeMat.uniforms.time.value=t;
+  treeMat.uniforms.cenL.value.copy(tCenter).multiplyScalar(gS);tMatS.uniforms.tCen.value.copy(tCenter).multiplyScalar(gS);
+}
 // ---------- Steuerung: Arcball-Drehen, Pinch-/Rad-Zoom, Tippen = Auswahl ----------
 const ptrs=new Map();let lastPinch=0,moved=0,vel=new THREE.Vector3(),lastT=0,downT=0;
 const qTmp=new THREE.Quaternion();
@@ -785,7 +870,7 @@ function loop(){
   let lo=0,hi=t*TILT_MAX;
   if(!pose(hi,t)){lo=0;for(let i=0;i<14;i++){const m=(lo+hi)/2;if(pose(m,t))lo=m;else hi=m}pose(lo,t)}
   tiltNow=camera.userData.th;
-  terrainTick();labelTick();grassTick(Math.min(.05,(performance.now()-lastF)/1000));
+  terrainTick();labelTick();grassTick(Math.min(.05,(performance.now()-lastF)/1000));treeTick(performance.now()/1000);
   const nr=Math.max(.0004,(dist-1)*.05);if(Math.abs(camera.near-nr)>1e-5){camera.near=nr;camera.updateProjectionMatrix()}
   tMatS.uniforms.camL.value.copy(camera.position);planet.worldToLocal(tMatS.uniforms.camL.value);tMatS.uniforms.time.value=performance.now()/1000;
   renderer.render(scene,camera);requestAnimationFrame(loop);
@@ -794,7 +879,7 @@ function loop(){
   if(++fCount%90===0&&ftAvg>25&&pr>1){pr=Math.max(1,pr-.25);renderer.setPixelRatio(pr);resize()}
 }
 build();loop();
-window.__dbg=()=>[gS,dist,camera.position.toArray(),groundTarget()];window.__gb={get grass(){return grassInfo},focus:id=>{planet.quaternion.setFromUnitVectors(faces[id].center,new THREE.Vector3(0,0,1));northUp()},eAt:(id,x,y,z)=>sample(id,new THREE.Vector3(x,y,z).normalize()).e,focusV:(x,y,z)=>{planet.quaternion.setFromUnitVectors(new THREE.Vector3(x,y,z).normalize(),new THREE.Vector3(0,0,1));northUp()},q:()=>planet.quaternion.toArray().map(v=>v.toFixed(6)).join(),tileMs:()=>{const t0=performance.now();for(let i=0;i<5;i++)tileData(i,32);return (performance.now()-t0)/5},dbg:()=>{let mx=0;for(const f of faces.slice(0,300))for(const g of f.neighbors){const A=f.corners[0];for(let t=0;t<=10;t++){const d=A.clone().normalize();const e1=sample(f.id,d).e,e2=sample(g,d).e;mx=Math.max(mx,Math.abs(e1-e2))}}return [mx,kR]},get terrain(){return {on:terrainOn,tiles:tiles.size}},zoomTo,get tilt(){return tiltNow*180/Math.PI},get faces(){return faces},pick,get selected(){return selected}};
+window.__dbg=()=>[gS,dist,camera.position.toArray(),groundTarget()];window.__gb={get grass(){return grassInfo},get trees(){return treeInfo},focus:id=>{planet.quaternion.setFromUnitVectors(faces[id].center,new THREE.Vector3(0,0,1));northUp()},eAt:(id,x,y,z)=>sample(id,new THREE.Vector3(x,y,z).normalize()).e,focusV:(x,y,z)=>{planet.quaternion.setFromUnitVectors(new THREE.Vector3(x,y,z).normalize(),new THREE.Vector3(0,0,1));northUp()},q:()=>planet.quaternion.toArray().map(v=>v.toFixed(6)).join(),tileMs:()=>{const t0=performance.now();for(let i=0;i<5;i++)tileData(i,32);return (performance.now()-t0)/5},dbg:()=>{let mx=0;for(const f of faces.slice(0,300))for(const g of f.neighbors){const A=f.corners[0];for(let t=0;t<=10;t++){const d=A.clone().normalize();const e1=sample(f.id,d).e,e2=sample(g,d).e;mx=Math.max(mx,Math.abs(e1-e2))}}return [mx,kR]},get terrain(){return {on:terrainOn,tiles:tiles.size}},zoomTo,get tilt(){return tiltNow*180/Math.PI},get faces(){return faces},pick,get selected(){return selected}};
 }
 </script>
 </body>
