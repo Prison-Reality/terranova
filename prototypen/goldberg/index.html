@@ -1,0 +1,758 @@
+<!DOCTYPE html>
+<html lang="de">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no">
+<title>Goldberg-Planet Blockout</title>
+<style>
+/* VOICE: nüchterner Prototyp-Viewer, ruhig, Planet im Mittelpunkt
+   IDEA: Globus auf dem Kartentisch eines Kartografen im All
+   PICTURE: der drehbare Goldberg-Planet, bildschirmfüllend
+   COLOUR and TYPE: Weltraum-Tiefblau, Biomfarben flach, ein Akzent Gold; Hanken Grotesk
+   LAYOUT: Canvas vollflächig, schmale Leiste oben, Info-Karte unten */
+:root{color-scheme:dark;--bg:#0b1020;--ink:#e9ecf2;--muted:#9aa3b5;--panel:rgba(14,20,38,.82);--line:rgba(255,255,255,.12);--acc:#f2c14e}
+*{box-sizing:border-box;min-width:0}
+html,body{margin:0;height:100%;overflow:hidden;background:var(--bg);color:var(--ink);font:15px/1.45 "Hanken Grotesk",system-ui,-apple-system,sans-serif}
+#c{position:fixed;inset:0;width:100%;height:100%;touch-action:none;display:block;background:radial-gradient(ellipse at 50% 40%,#1a2444 0%,#0b1020 65%)}
+.bar{position:fixed;top:0;left:0;right:0;display:flex;flex-wrap:wrap;gap:8px;align-items:center;padding:max(10px,env(safe-area-inset-top)) 12px 10px;pointer-events:none}
+.bar>*{pointer-events:auto}
+h1{font-size:17px;font-weight:600;margin:0 8px 0 4px;white-space:nowrap}
+.seg{display:flex;background:var(--panel);border:1px solid var(--line);border-radius:12px;overflow:hidden;backdrop-filter:blur(8px)}
+button{font:inherit;color:var(--ink);background:transparent;border:0;min-height:44px;min-width:44px;padding:0 12px;cursor:pointer}
+.seg button+button{border-left:1px solid var(--line)}
+.seg button[aria-pressed=true]{background:var(--acc);color:#1a1405;font-weight:600}
+.btn[aria-pressed=true]{outline:2px solid var(--acc);outline-offset:-2px}
+.btn{background:var(--panel);border:1px solid var(--line);border-radius:12px;backdrop-filter:blur(8px)}
+button:focus-visible{outline:2px solid var(--acc);outline-offset:2px}
+.info{position:fixed;left:12px;bottom:max(12px,env(safe-area-inset-bottom));max-width:min(360px,calc(100% - 24px));background:var(--panel);border:1px solid var(--line);border-radius:14px;padding:12px 14px;backdrop-filter:blur(8px)}
+.info b{font-size:16px}.info .m{color:var(--muted);font-size:13px}
+.sw{display:inline-block;width:12px;height:12px;border-radius:3px;margin-right:6px;vertical-align:-1px}
+.legend{position:fixed;right:12px;bottom:max(12px,env(safe-area-inset-bottom));background:var(--panel);border:1px solid var(--line);border-radius:14px;padding:10px 12px;font-size:13px;display:grid;grid-template-columns:auto auto;gap:4px 14px}
+.legend .off{opacity:.35}.legend .ab{display:inline-block;min-width:1.7em;font-weight:800}.legend small{color:var(--muted)}
+.kv{display:grid;grid-template-columns:auto auto;gap:2px 14px;margin-top:6px;font-size:14px}.kv span{color:var(--muted)}.kv b{font-weight:600;text-align:right;white-space:nowrap}
+@media(max-width:700px){.legend{display:none}h1{font-size:15px}}
+</style>
+</head>
+<body>
+<canvas id="c"></canvas>
+<div class="bar">
+  <h1>Goldberg-Planet</h1>
+  <div class="seg" id="sizes" role="group" aria-label="Planetengröße"></div>
+  <div class="seg" id="views" role="group" aria-label="Ansicht"><button data-v="biome" aria-pressed="true">Biome</button><button data-v="elev" aria-pressed="false">Höhe</button><button data-v="temp" aria-pressed="false">Temperatur</button><button data-v="moist" aria-pressed="false">Feuchte</button><button data-v="plates" aria-pressed="false">Platten</button></div>
+  <button class="btn" id="reroll">Würfeln</button>
+  <button class="btn" id="lbl" aria-pressed="true">Text</button>
+  <button class="btn" id="pent" aria-pressed="false">Fünfecke</button>
+  <button class="btn" id="reset">Zurück</button>
+</div>
+<div class="info" id="info"><b>Wird geladen …</b></div>
+<div class="legend" id="legend"></div>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
+<script>
+{
+const SIZES=[6,8,9,10,11]; // GP(n,0): Facetten = 10n²+2
+let N=11, seed=7, showPent=false;
+const info=document.getElementById('info');
+
+// ---------- Geometrie: Goldberg-Polyeder als Dual eines geodätischen Ikosaeders ----------
+function buildGoldberg(n){
+  const t=(1+Math.sqrt(5))/2;
+  const V=[[-1,t,0],[1,t,0],[-1,-t,0],[1,-t,0],[0,-1,t],[0,1,t],[0,-1,-t],[0,1,-t],[t,0,-1],[t,0,1],[-t,0,-1],[-t,0,1]].map(v=>new THREE.Vector3(...v).normalize());
+  const F=[[0,11,5],[0,5,1],[0,1,7],[0,7,10],[0,10,11],[1,5,9],[5,11,4],[11,10,2],[10,7,6],[7,1,8],[3,9,4],[3,4,2],[3,2,6],[3,6,8],[3,8,9],[4,9,5],[2,4,11],[6,2,10],[8,6,7],[9,8,1]];
+  const pts=[],map=new Map(),tris=[];
+  const key=v=>`${Math.round(v.x*1e5)},${Math.round(v.y*1e5)},${Math.round(v.z*1e5)}`;
+  const idx=v=>{v.normalize();const k=key(v);if(map.has(k))return map.get(k);map.set(k,pts.length);pts.push(v);return pts.length-1};
+  for(const [a,b,c] of F){
+    const A=V[a],B=V[b],C=V[c],g=[];
+    for(let i=0;i<=n;i++){g[i]=[];for(let j=0;j<=n-i;j++){
+      const p=A.clone().multiplyScalar((n-i-j)/n).add(B.clone().multiplyScalar(i/n)).add(C.clone().multiplyScalar(j/n));
+      g[i][j]=idx(p);}}
+    for(let i=0;i<n;i++)for(let j=0;j<n-i;j++){
+      tris.push([g[i][j],g[i+1][j],g[i][j+1]]);
+      if(j<n-i-1)tris.push([g[i+1][j],g[i+1][j+1],g[i][j+1]]);
+    }
+  }
+  // Ecke einer Facette = Schnitt der Tangentialebenen der drei Dreieckspunkte -> Facetten exakt eben
+  const corners=tris.map(([a,b,c])=>{
+    const A=pts[a],B=pts[b],C=pts[c];
+    const bc=new THREE.Vector3().crossVectors(B,C),ca=new THREE.Vector3().crossVectors(C,A),ab=new THREE.Vector3().crossVectors(A,B);
+    return bc.add(ca).add(ab).divideScalar(A.dot(new THREE.Vector3().crossVectors(B,C)));
+  });
+  const vt=pts.map(()=>[]);
+  tris.forEach((tr,i)=>tr.forEach(v=>vt[v].push(i)));
+  const nb=pts.map(()=>new Set());
+  tris.forEach(([a,b,c])=>{nb[a].add(b).add(c);nb[b].add(a).add(c);nb[c].add(a).add(b)});
+  const faces=pts.map((p,i)=>{
+    const u=new THREE.Vector3(0,1,0);if(Math.abs(p.y)>.9)u.set(1,0,0);
+    const e1=new THREE.Vector3().crossVectors(u,p).normalize(),e2=new THREE.Vector3().crossVectors(p,e1);
+    const cs=vt[i].map(ti=>corners[ti]).sort((P,Q)=>Math.atan2(P.dot(e2),P.dot(e1))-Math.atan2(Q.dot(e2),Q.dot(e1)));
+    return {id:i,center:p,corners:cs,neighbors:[...nb[i]]};
+  });
+  return faces;
+}
+
+const BIOMES={ // 20 Biome laut GDD
+  ocean:{n:'Ozean',c:'#24518f'}, coast:{n:'Küste',c:'#3f86c2'}, reef:{n:'Korallenriff',c:'#3cc0c0'},
+  glacier:{n:'Gletscher',c:'#eef4f8'}, tundra:{n:'Tundra',c:'#a9b49c'}, taiga:{n:'Taiga',c:'#4d6e4e'},
+  forest:{n:'Wald',c:'#3d8a3a'}, grass:{n:'Grasland',c:'#93c255'}, steppe:{n:'Steppe',c:'#c6b866'},
+  desert:{n:'Wüste',c:'#e6cc8a'}, savanna:{n:'Savanne',c:'#cfa94f'}, rain:{n:'Regenwald',c:'#1f6b34'},
+  swamp:{n:'Sumpf/Moor',c:'#5d7552'}, mangrove:{n:'Mangroven',c:'#3e8a6e'}, mount:{n:'Gebirge',c:'#857a6e'},
+  plateau:{n:'Hochplateau',c:'#a8906a'}, volcanic:{n:'Vulkanisch',c:'#5a3a35'}, karst:{n:'Karst',c:'#b9b3a3'},
+  fjord:{n:'Fjord',c:'#6f8a9a'}, river:{n:'Flusstal',c:'#6fb85e'}
+};
+const SEA_FRACTION=.6, EXAG=.045, MAX_M=6000;
+
+function rng(s){return()=>(s=Math.imul(s^s>>>15,2246822507)^Math.imul(s^s>>>13,3266489909),(s>>>0)/4294967296)}
+// ---------- Rauschen: 3D-Wertrauschen, mehrere Oktaven ----------
+function makeNoise(s){
+  const r=rng(s),P=new Uint8Array(512),G=new Float32Array(256);
+  for(let i=0;i<256;i++){P[i]=i;G[i]=r()*2-1}
+  for(let i=255;i>0;i--){const j=Math.floor(r()*(i+1));[P[i],P[j]]=[P[j],P[i]]}
+  for(let i=0;i<256;i++)P[i+256]=P[i];
+  const h=(x,y,z)=>G[P[P[P[x&255]+(y&255)]+(z&255)]],f=t=>t*t*(3-2*t),L=(a,b,t)=>a+(b-a)*t;
+  const n=(x,y,z)=>{const X=Math.floor(x),Y=Math.floor(y),Z=Math.floor(z),u=f(x-X),v=f(y-Y),w=f(z-Z);
+    return L(L(L(h(X,Y,Z),h(X+1,Y,Z),u),L(h(X,Y+1,Z),h(X+1,Y+1,Z),u),v),L(L(h(X,Y,Z+1),h(X+1,Y,Z+1),u),L(h(X,Y+1,Z+1),h(X+1,Y+1,Z+1),u),v),w)};
+  return (p,oct,fr)=>{let s=0,a=1,t=0;for(let o=0;o<oct;o++){s+=a*n(p.x*fr+o*17.1,p.y*fr+o*9.7,p.z*fr+o*3.3);t+=a;a*=.5;fr*=2}return s/t};
+}
+
+// ---------- Kontinentalplatten ----------
+const PLATES=14, CONT_SHARE=.4;
+function simulatePlates(faces,r,step){
+  const F=faces.length,plate=new Int16Array(F).fill(-1),front=[];
+  // 1) Platten wachsen zufällig von Startfacetten aus (unregelmäßige Formen)
+  const P=[];for(let k=0;k<PLATES;k++){let i;do i=Math.floor(r()*F);while(plate[i]>=0);plate[i]=k;front.push(i);P.push({id:k,size:1})}
+  while(front.length){const x=Math.floor(r()*front.length),i=front[x];
+    const free=faces[i].neighbors.filter(j=>plate[j]<0);
+    if(!free.length){front[x]=front[front.length-1];front.pop();continue}
+    const j=free[Math.floor(r()*free.length)];plate[j]=plate[i];P[plate[i]].size++;front.push(j)}
+  // 2) Plattentyp und Bewegung (Drehung um zufälligen Euler-Pol)
+  const order=[...P].sort(()=>r()-.5);let area=0;
+  for(const p of order){p.cont=area<CONT_SHARE*F;if(p.cont)area+=p.size}
+  for(const p of P){p.axis=new THREE.Vector3(r()*2-1,r()*2-1,r()*2-1).normalize();p.speed=.5+r();p.base=p.cont?.35+r()*.15:-.45-r()*.1;
+    p.hue=p.cont?15+r()*45:195+r()*50}
+  const vel=i=>new THREE.Vector3().crossVectors(P[plate[i]].axis,faces[i].center).multiplyScalar(P[plate[i]].speed);
+  // 3) Grenzen: Konvergenz = Annäherung der Platten entlang der Verbindungslinie
+  const bnd=faces.map(()=>null);
+  faces.forEach((f,i)=>{for(const j of f.neighbors){if(plate[j]===plate[i])continue;
+    const n=faces[j].center.clone().sub(f.center).normalize();
+    const c=vel(i).sub(vel(j)).dot(n); // >0: i bewegt sich auf j zu
+    const A=P[plate[i]],B=P[plate[j]];
+    let kind,up;
+    if(c>.25){ // konvergent
+      if(A.cont&&B.cont){kind='Kollision (Gebirge)';up=1.1}
+      else if(A.cont&&!B.cont){kind='Subduktion, Gebirgsseite';up=.85}
+      else if(!A.cont&&B.cont){kind='Subduktion, Tiefseegraben';up=-.5}
+      else{kind='Inselbogen';up=r()<.5?.55:-.3}
+    }else if(c<-.25){ // divergent
+      if(A.cont&&B.cont){kind='Grabenbruch';up=-.35}else if(!A.cont&&!B.cont){kind='Mittelozeanischer Rücken';up=.25}else{kind='Passiver Rand';up=-.1}
+    }else{kind='Transformstörung';up=.08}
+    const w=Math.min(1.6,Math.abs(c));
+    if(!bnd[i]||Math.abs(up*w)>Math.abs(bnd[i].up*bnd[i].w))bnd[i]={kind,up,w,conv:c}}});
+  // 4) Wirkung der Grenzen breitet sich mit Abstand abnehmend ins Platteninnere aus
+  const eff=new Float32Array(F),dist=new Float32Array(F).fill(1e9),src=new Int32Array(F).fill(-1),q=[];
+  faces.forEach((f,i)=>{if(bnd[i]){dist[i]=0;src[i]=i;q.push(i)}});
+  for(let k=0;k<q.length;k++){const i=q[k];for(const j of faces[i].neighbors)if(plate[j]===plate[i]&&dist[j]>dist[i]+1){dist[j]=dist[i]+1;src[j]=src[i];q.push(j)}}
+  const WIDTH=.11; // Breite der Gebirgszone in Bogenmaß
+  faces.forEach((f,i)=>{if(src[i]<0)return;const b=bnd[src[i]],d=dist[i]*step/WIDTH;eff[i]=b.up*b.w*Math.exp(-d*d)});
+  faces.forEach((f,i)=>{f.plate=plate[i];f.bnd=bnd[i];f.plateInfo=P[plate[i]]});
+  faces.plates=P;
+  return faces.map((f,i)=>P[plate[i]].base+eff[i]);
+}
+
+// ---------- Welt: Höhe -> Temperatur -> Feuchte -> Biom ----------
+function generateWorld(faces,s){
+  const nH=makeNoise(s),nM=makeNoise(s+101),nK=makeNoise(s+202),r=rng(s+303);
+  const tmp=new THREE.Vector3();
+  // Höhe: Kontinentalplatten (Grundhöhe + Plattengrenzen), Rauschen nur ergänzend
+  const step=Math.sqrt(4*Math.PI/faces.length); // Facettenbreite im Bogenmaß
+  const raw=simulatePlates(faces,r,step).map((v,i)=>v+.12*nH(faces[i].center,4,3));
+  const sorted=[...raw].sort((a,b)=>a-b),sea=sorted[Math.floor(raw.length*SEA_FRACTION)],lo=sorted[0],hi=sorted[sorted.length-1];
+  faces.forEach((f,i)=>{const v=raw[i];
+    f.elev=v>=sea?Math.pow((v-sea)/(hi-sea),1.4)*MAX_M:-(Math.pow((sea-v)/(sea-lo),.7)*5000+20);
+    f.water=v<sea;f.lat=Math.asin(Math.max(-1,Math.min(1,f.center.y)))*180/Math.PI});
+  // Temperatur: Breitengrad minus Höhe (6,5 °C pro 1000 m)
+  faces.forEach(f=>{f.temp=-25+52*Math.cos(f.lat*Math.PI/180)-(f.water?0:f.elev*.0065)+3*nM(f.center,2,2.5)});
+  // Feuchte: Abstand zum Meer (Breitensuche über Nachbarn) + Klimagürtel + Rauschen
+  const d=faces.map(f=>f.water?0:Infinity),q=faces.filter(f=>f.water).map(f=>f.id);
+  for(let k=0;k<q.length;k++){const i=q[k];for(const j of faces[i].neighbors)if(d[j]===Infinity){d[j]=d[i]+1;q.push(j)}}
+  faces.forEach((f,i)=>{const a=Math.abs(f.lat);
+    const belt=a<12?.25:a<18?0:a<35?-.35:a<55?.05:a<70?-.05:-.2;
+    f.moist=f.water?1:Math.max(0,Math.min(1,.7*Math.exp(-(d[i]-1)*step/.22)+belt+.35*nM(f.center,3,2)));
+    f.coastal=!f.water&&f.neighbors.some(j=>faces[j].water)});
+  // Abfluss: jede Landfacette entwässert zum tiefsten Nachbarn, Menge aufsummieren
+  const order=faces.filter(f=>!f.water).sort((a,b)=>b.elev-a.elev);faces.forEach(f=>f.flow=f.water?0:1+f.moist);
+  for(const f of order){let m=null;for(const j of f.neighbors)if(!m||faces[j].elev<m.elev)m=faces[j];if(m&&m.elev<f.elev)m.flow+=f.flow}
+  const flowCut=[...order].map(f=>f.flow).sort((a,b)=>b-a)[Math.floor(order.length*.06)]||1e9;
+  // Hotspots für Vulkane
+  const hot=[0,1,2].map(()=>new THREE.Vector3(r()*2-1,r()*2-1,r()*2-1).normalize());
+  faces.forEach(f=>{
+    const T=f.temp,M=f.moist,E=f.elev,rough=Math.max(...f.neighbors.map(j=>Math.abs(faces[j].elev-E)));
+    let b;
+    if(f.water){
+      if(T<-12)b='glacier';
+      else if(f.neighbors.some(j=>!faces[j].water)||E>-150)b=(T>23&&E>-600)?'reef':'coast';
+      else b='ocean';
+    }
+    else if(T<-15&&E<2600||T<-28)b='glacier';
+    else if(E>1400&&hot.some(h=>h.angleTo(f.center)<step*2.2))b='volcanic';
+    else if(E>2600)b=rough<E*.35?'plateau':'mount';
+    else if(f.coastal&&T<4&&E>500)b='fjord';
+    else if(f.coastal&&T>23&&M>.55&&E<250)b='mangrove';
+    else if(f.flow>=flowCut&&E<1500&&T>-2)b='river';
+    else if(T<-3)b='tundra';
+    else if(T<5)b=M>.35?'taiga':'tundra';
+    else if(E<350&&M>.8)b='swamp';
+    else if(E>900&&nK(f.center,2,3)>.35&&M>.35)b='karst';
+    else if(T<19)b=M<.25?'steppe':M<.5?'grass':'forest';
+    else b=M<.2?'desert':M<.45?'savanna':M<.7?'grass':(T>23?'rain':'forest');
+    f.biome=b;
+  });
+}
+
+// ---------- three.js ----------
+const canvas=document.getElementById('c');
+const renderer=new THREE.WebGLRenderer({canvas,antialias:true,alpha:true});
+renderer.setPixelRatio(Math.min(devicePixelRatio,2));
+const scene=new THREE.Scene(),camera=new THREE.PerspectiveCamera(40,1,.01,100);
+let HOME=4.2,dist=HOME,distTarget=HOME;
+scene.add(new THREE.HemisphereLight(0xeef2ff,0x3a4566,.8));
+const sun=new THREE.DirectionalLight(0xfff3df,.55);sun.position.copy(new THREE.Vector3(-.62,.55,.56).multiplyScalar(5));scene.add(sun);
+const planet=new THREE.Group();scene.add(planet);
+{ // Sterne
+  const r=rng(99),p=[];for(let i=0;i<1500;i++){const v=new THREE.Vector3(r()*2-1,r()*2-1,r()*2-1).normalize().multiplyScalar(30+r()*20);p.push(v.x,v.y,v.z)}
+  const g=new THREE.BufferGeometry();g.setAttribute('position',new THREE.Float32BufferAttribute(p,3));
+  scene.add(new THREE.Points(g,new THREE.PointsMaterial({color:0xaab4d0,size:.08})));
+}
+let arrows=null,faces=[],mesh=null,lines=null,triFace=[],faceTris=[],selected=-1,view='biome';
+const tmpC=new THREE.Color(),C=h=>new THREE.Color(h);
+function ramp(stops,x){x=Math.max(0,Math.min(1,x));for(let i=1;i<stops.length;i++)if(x<=stops[i][0]){const [a,ca]=stops[i-1],[b,cb]=stops[i];return tmpC.copy(C(ca)).lerp(C(cb),(x-a)/(b-a))}return tmpC.set(stops[stops.length-1][1])}
+const RAMPS={
+  elev:f=>f.water?ramp([[0,'#0d2a55'],[1,'#4a8cc9']],1+f.elev/5000):ramp([[0,'#3d7a3a'],[.25,'#a7b35a'],[.55,'#9c7b52'],[.8,'#8a8580'],[1,'#ffffff']],f.elev/MAX_M),
+  temp:f=>ramp([[0,'#2b3a8c'],[.35,'#6aa6d6'],[.55,'#e9e3c4'],[.75,'#ef9a4a'],[1,'#b5232b']],(f.temp+30)/62),
+  plates:f=>{tmpC.setHSL(f.plateInfo.hue/360,f.plateInfo.cont?.45:.35,f.plateInfo.cont?.55:.38);
+    if(f.bnd){const k=f.bnd.conv;tmpC.set(k>.25?'#e2413b':k<-.25?'#38d0e0':'#b48cff')}return tmpC},
+  moist:f=>ramp([[0,'#c9a25b'],[.4,'#e6dfb8'],[.7,'#6fb3a0'],[1,'#1d5f8a']],f.moist)
+};
+const LEG={
+  elev:[['#0d2a55','Tiefsee'],['#4a8cc9','Flachwasser'],['#3d7a3a','Tiefland'],['#9c7b52','Bergland'],['#ffffff','> 5000 m']],
+  temp:[['#2b3a8c','−30 °C'],['#6aa6d6','−8 °C'],['#e9e3c4','+4 °C'],['#ef9a4a','+17 °C'],['#b5232b','+32 °C']],
+  plates:[['#c98a5a','<b class="ab">K</b> Kontinentalplatte'],['#3d6a8a','<b class="ab">O</b> Ozeanische Platte'],['#e2413b','<b class="ab">▲</b> konvergent'],['#38d0e0','<b class="ab">▼</b> divergent'],['#b48cff','<b class="ab">≈</b> Transform']],
+  moist:[['#c9a25b','trocken'],['#e6dfb8','halbtrocken'],['#6fb3a0','feucht'],['#1d5f8a','nass']]
+};
+function faceColor(f){
+  if(view==='biome')tmpC.set(BIOMES[f.biome].c);else RAMPS[view](f);
+  if(showPent&&f.corners.length===5)tmpC.set('#e0457b');
+  if(f.id===selected)tmpC.lerp(C('#ffe27a'),.5);
+  return tmpC;
+}
+const radiusOf=f=>1+(f.water?0:EXAG*f.elev/MAX_M);
+function build(regen){
+  if(regen!==false){faces=buildGoldberg(N)}
+  generateWorld(faces,seed);selected=-1;
+  if(mesh){planet.remove(mesh,lines);mesh.geometry.dispose();lines.geometry.dispose()}
+  const pos=[],lp=[],side=[];triFace=[];faceTris=[];
+  const push=(f,a,b,c,isSide)=>{pos.push(a.x,a.y,a.z,b.x,b.y,b.z,c.x,c.y,c.z);triFace.push(f.id);side.push(isSide)};
+  for(const f of faces){
+    const r=radiusOf(f),top=f.corners.map(c=>c.clone().multiplyScalar(r)),bot=f.corners.map(c=>c.clone().multiplyScalar(.985)),ctr=f.center.clone().multiplyScalar(r),k=top.length;
+    faceTris[f.id]=[triFace.length];
+    for(let i=0;i<k;i++){const j=(i+1)%k;push(f,ctr,top[i],top[j],0);lp.push(top[i].x,top[i].y,top[i].z,top[j].x,top[j].y,top[j].z)}
+    if(r>1.0005)for(let i=0;i<k;i++){const j=(i+1)%k;push(f,top[i],bot[i],bot[j],1);push(f,top[i],bot[j],top[j],1)}
+    faceTris[f.id].push(triFace.length);
+  }
+  mesh=new THREE.Mesh(new THREE.BufferGeometry(),new THREE.MeshLambertMaterial({vertexColors:true,flatShading:true,polygonOffset:true,polygonOffsetFactor:1,polygonOffsetUnits:1}));
+  mesh.geometry.setAttribute('position',new THREE.Float32BufferAttribute(pos,3));
+  mesh.geometry.setAttribute('color',new THREE.Float32BufferAttribute(new Float32Array(pos.length),3));
+  mesh.geometry.computeVertexNormals();mesh.userData.side=side;
+  const lg=new THREE.BufferGeometry();lg.setAttribute('position',new THREE.Float32BufferAttribute(lp,3));
+  lines=new THREE.LineSegments(lg,new THREE.LineBasicMaterial({color:0x0b1020,transparent:true,opacity:.35}));
+  planet.add(mesh,lines);
+  // Bewegungspfeile der Platten (nur in der Plattenansicht)
+  if(arrows){planet.remove(arrows);arrows.geometry.dispose()}
+  const ap=[],st=Math.sqrt(4*Math.PI/faces.length);
+  faces.forEach(f=>{if(f.id%3)return;const p=f.plateInfo,v=new THREE.Vector3().crossVectors(p.axis,f.center).multiplyScalar(p.speed);
+    if(v.length()<.05)return;const a=f.center.clone().multiplyScalar(radiusOf(f)+.002),d=v.normalize().multiplyScalar(st*.8),b=a.clone().add(d);
+    const side=new THREE.Vector3().crossVectors(f.center,d).multiplyScalar(.35),h1=b.clone().sub(d.clone().multiplyScalar(.4)).add(side),h2=b.clone().sub(d.clone().multiplyScalar(.4)).sub(side);
+    ap.push(a.x,a.y,a.z,b.x,b.y,b.z,b.x,b.y,b.z,h1.x,h1.y,h1.z,b.x,b.y,b.z,h2.x,h2.y,h2.z)});
+  const ag=new THREE.BufferGeometry();ag.setAttribute('position',new THREE.Float32BufferAttribute(ap,3));
+  arrows=new THREE.LineSegments(ag,new THREE.LineBasicMaterial({color:0xffffff}));arrows.visible=view==='plates';planet.add(arrows);
+  recolor();showInfo();renderLegend();faceLand();if(typeof buildLabels==='function')buildLabels();
+  if(typeof clearTerrain==='function'){clearTerrain();terrainDirty=true;if(terrainOn)buildTerrain()}
+}
+function faceLand(){ // größte Landmasse zur Kamera drehen (Annahme: Startansicht soll Land zeigen)
+  const v=new THREE.Vector3();faces.forEach(f=>{if(!f.water)v.add(f.center)});
+  if(v.lengthSq()<1e-6)return;v.normalize();
+  planet.quaternion.setFromUnitVectors(v,new THREE.Vector3(0,.34,.94).normalize());
+}
+function recolor(){
+  const a=mesh.geometry.attributes.color,side=mesh.userData.side;
+  for(const f of faces){const c=faceColor(f),[s,e]=faceTris[f.id];
+    for(let t=s;t<e;t++){const m=side[t]?.72:1;for(let v=0;v<3;v++)a.setXYZ(t*3+v,c.r*m,c.g*m,c.b*m)}}
+  a.needsUpdate=true;
+}
+function renderLegend(){
+  const el=document.getElementById('legend');
+  if(view==='biome'){const cnt={};faces.forEach(f=>cnt[f.biome]=(cnt[f.biome]||0)+1);
+    el.innerHTML=Object.entries(BIOMES).map(([k,b])=>`<span class="${cnt[k]?'':'off'}"><i class="sw" style="background:${b.c}"></i><b class="ab">${ABBR[k]}</b> ${b.n}${cnt[k]?` <small>${cnt[k]}</small>`:''}</span>`).join('');}
+  else el.innerHTML=`<span style="grid-column:1/-1"><b>${{elev:'Zahl = Höhe in km (− = Tiefe)',temp:'Zahl = Temperatur in °C',moist:'Zahl = Feuchte in %',plates:'Text = Typ + Plattennummer + Grenze'}[view]}</b></span>`+LEG[view].map(([c,n])=>`<span><i class="sw" style="background:${c}"></i>${n}</span>`).join('');
+}
+const fmt=x=>Math.round(x).toLocaleString('de-DE');
+function showInfo(){
+  if(selected<0){const land=faces.filter(f=>!f.water).length;
+    info.innerHTML=`<b>GP(${N},0) · ${faces.length} Facetten</b><div class="m">${Math.round(land/faces.length*100)} % Land, ${faces.plates.length} Platten, ${new Set(faces.map(f=>f.biome)).size} von 20 Biomen. Ziehen verschiebt, Pinch/Mausrad zoomt, zwei Finger drehen die Ansicht (Maus: Q/E oder Rechtsklick ziehen), Tippen wählt.</div>`;return}
+  const f=faces[selected],b=BIOMES[f.biome];
+  info.innerHTML=`<b><i class="sw" style="background:${b.c}"></i>${b.n}</b> <span class="m">#${f.id} · ${f.corners.length===5?'Fünfeck':'Sechseck'}</span>
+  <div class="kv"><span>${f.water?'Tiefe':'Höhe'}</span><b>${fmt(Math.abs(f.elev))} m</b><span>Temperatur</span><b>${f.temp.toFixed(1).replace('.',',')} °C</b><span>Feuchte</span><b>${f.water?'–':Math.round(f.moist*100)+' %'}</b><span>Breite</span><b>${Math.abs(f.lat).toFixed(0)}° ${f.lat>=0?'N':'S'}</b><span>Platte</span><b>#${f.plate} ${f.plateInfo.cont?'kontinental':'ozeanisch'}</b>${f.bnd?`<span>Grenze</span><b>${f.bnd.kind}</b>`:''}</div>`;
+}
+
+// ---------- Terrain-Shader: Detail pro Pixel statt pro Eckpunkt ----------
+// Rezept je Biom: (1) Mikro-Relief per Rauschen als Bump, (2) Farbvariation in mehreren Maßstäben,
+// (3) Hangneigung -> Erde/Fels, (4) schräges Licht + Himmelslicht, (5) Dunst mit Entfernung.
+const SUN_W=new THREE.Vector3(-.62,.55,.56).normalize();
+const NOISE_GLSL=`
+float hash(vec3 p){p=fract(p*.1031);p+=dot(p,p.zyx+31.32);return fract((p.x+p.y)*p.z);}
+float vnoise(vec3 x){vec3 i=floor(x),f=fract(x);f=f*f*(3.0-2.0*f);
+  return mix(mix(mix(hash(i),hash(i+vec3(1,0,0)),f.x),mix(hash(i+vec3(0,1,0)),hash(i+vec3(1,1,0)),f.x),f.y),
+             mix(mix(hash(i+vec3(0,0,1)),hash(i+vec3(1,0,1)),f.x),mix(hash(i+vec3(0,1,1)),hash(i+vec3(1,1,1)),f.x),f.y),f.z)*2.0-1.0;}
+float fbm3(vec3 p){return .55*vnoise(p)+.3*vnoise(p*2.03+7.1)+.15*vnoise(p*4.11+3.3);}
+`;
+const tMatS=new THREE.ShaderMaterial({
+  uniforms:{sunL:{value:new THREE.Vector3()},camL:{value:new THREE.Vector3()},haze:{value:new THREE.Color('#9fb6d0')}},
+  vertexShader:`attribute vec3 color;attribute vec4 bio;attribute float clim;varying vec3 vP,vN,vC;varying vec4 vB;varying float vT;
+    void main(){vT=clim;vP=position;vN=normal;vC=color;vB=bio;gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.0);}`,
+  fragmentShader:`precision highp float;uniform vec3 sunL,camL,haze;varying vec3 vP,vN,vC;varying vec4 vB;varying float vT;
+    ${NOISE_GLSL}
+    float duneP(float ph){float s=fract(ph/6.2831853);float x=s<.78?s/.78:(1.0-s)/.22;return x*x*(3.0-2.0*x);}
+    float relief(vec3 p){return fbm3(p*900.0)*.65+fbm3(p*3600.0)*.3+vnoise(p*11000.0)*.05;}
+    void main(){
+      vec3 N=normalize(vN),up=normalize(vP);float dist=length(camL-vP);
+      float near=1.0-smoothstep(.03,.25,dist); // Detail nur in der Nähe rechnen
+      float slope=1.0-dot(N,up);
+      float mats=clamp(vB.x+vB.y+vB.z+vB.w,0.0,1.0),land=step(1.00001,length(vP));
+      // (1) Mikro-Relief: Gradient des Rauschens auf die Tangentialebene projiziert
+      // Bump über Bildschirm-Ableitungen: nur eine Rauschauswertung pro Pixel
+      float fp=length(fwidth(vP)); // Pixelgröße in Weltmaß, gegen Flimmern
+      float farD=1.0-smoothstep(.2,.5,dist),du=0.0;
+      // Dünen (Shader): asymmetrisch, Kämme gewellt
+      if(vB.z>.01&&farD>0.0){float wp=fbm3(vP*140.0)*9.0+fbm3(vP*600.0)*2.2;
+        du=(duneP(dot(vP,vec3(.83,.18,.53))*1496.0+wp)*.8+duneP(dot(vP,vec3(-.3,.9,.3))*1047.0+wp*1.3)*.2)*(.6+.4*fbm3(vP*45.0));}
+      if(near>0.0||du>0.0){
+        // Sandrippeln: feine Wellen quer zum Wind, verzerrt; in der Wüste statt Grasrelief
+        float rip=0.0;if(vB.z>.01){float rp=dot(vP,vec3(.83,.18,.53))*52000.0+fbm3(vP*2600.0)*6.0;rip=(sin(rp)*.5+sin(rp*2.1+1.3)*.2)*(1.0-smoothstep(.12,.35,fp*52000.0*.159));}
+        float aaN=1.0-smoothstep(.12,.35,fp*30000.0*.159);float h=mix(relief(vP),rip*.35+vnoise(vP*30000.0)*.15*aaN,vB.z)*.00005*near*(.4+.6*mats)*land+vB.z*du*.00028*farD*land+vB.w*fbm3(vP*2400.0)*.00007*near*land;
+        vec3 dpx=dFdx(vP),dpy=dFdy(vP),R1=cross(dpy,N),R2=cross(N,dpx);float det=dot(dpx,R1);
+        vec3 grad=sign(det)*(dFdx(h)*R1+dFdy(h)*R2);N=normalize(abs(det)*N-grad);}
+      float m1=fbm3(vP*260.0),m2=fbm3(vP*1300.0),m3=vnoise(vP*7000.0);
+      // (2) Grasland: sattes Grün, trockene Flecken, dunkle Senken, feines Rauschen
+      vec3 gr=mix(vec3(.30,.47,.17),vec3(.47,.55,.22),smoothstep(-.25,.45,m1));
+      gr=mix(gr,vec3(.20,.36,.12),smoothstep(.15,.55,m2)*.55);
+      // Steppe: Olive bis Strohgelb
+      vec3 st=mix(vec3(.55,.52,.31),vec3(.66,.60,.38),smoothstep(-.3,.4,m1));
+      st=mix(st,vec3(.44,.45,.26),smoothstep(.1,.5,m2)*.5);
+      // Wüste: warmer Sand, Kämme heller, Kiesflächen dunkler, rötliche Töne
+      vec3 de=mix(vec3(.80,.64,.42),vec3(.88,.74,.50),smoothstep(-.3,.5,m1));
+      de=mix(de,vec3(.56,.44,.32),smoothstep(.35,.7,fbm3(vP*180.0))*.6);
+      de*=(.95+.08*m2)*(.93+.12*du);
+      // Gebirge: Fels mit Schichtung, Almwiese in flachen warmen Lagen, Schnee nach Temperatur und Neigung
+      float strata=(sin(length(vP)*60000.0+fbm3(vP*350.0)*5.0)*.5+.5)*(1.0-smoothstep(.12,.35,fp*60000.0*.159));
+      vec3 rk=mix(vec3(.40,.38,.36),vec3(.52,.47,.41),smoothstep(-.3,.45,m1))*(.86+.18*strata);
+      rk=mix(rk,vec3(.30,.29,.28),smoothstep(.2,.6,m2)*.45);
+      float mead=(1.0-smoothstep(.07,.16,slope))*smoothstep(-1.0,6.0,vT);
+      vec3 mt=mix(rk,mix(vec3(.33,.41,.22),vec3(.46,.48,.30),m1*.5+.5),mead*.85);
+      float snow=smoothstep(1.5,-3.5,vT+m2*4.0+m1*2.0)*(1.0-smoothstep(.17,.36,slope+m3*.05));
+      mt=mix(mt,vec3(.88,.91,.96)*(.94+.08*m2),snow);
+      vec3 proc=(gr*vB.x+st*vB.y+de*vB.z+mt*vB.w)/max(1e-4,vB.x+vB.y+vB.z+vB.w);
+      float m4=vnoise(vP*26000.0);proc*=.86+(.18*(m3*.5+.5)+.12*(m4*.5+.5))*near+.15*(1.0-near);
+      // (3) Hangneigung: Erde, dann Fels
+      float sl=slope+.025*m2-vB.z*.12-vB.w*.6;
+      proc=mix(proc,mix(vec3(.42,.34,.24),vec3(.55,.36,.24),vB.z),smoothstep(.05,.11,sl));
+      proc=mix(proc,vec3(.48,.46,.43),smoothstep(.12,.2,sl));
+      vec3 base=mix(vC*(.92+.16*m2),proc,mats*land);
+      // (4) Licht: Sonne schräg, Himmel blau von oben, Boden warm von unten
+      float dif=max(dot(N,sunL),0.0),sky=dot(N,up)*.5+.5;
+      vec3 col=base*(mix(vec3(.22,.20,.18),vec3(.42,.47,.56),sky)+dif*vec3(1.0,.95,.85)*.95);
+      // (5) Dunst mit Entfernung
+      col=mix(col,haze,(1.0-exp(-dist*3.2))*.55);
+      gl_FragColor=vec4(col,1.0);
+    }`,
+  extensions:{derivatives:true}
+});
+
+// ---------- Schritt 2: Feines Terrain (LOD-Kacheln je Facette) ----------
+// Stetiges Höhenfeld: Facettenwerte weich interpoliert (Wendland-Kern) + globales Detailrauschen.
+// Da das Feld nur von der Position abhängt, passen benachbarte Kacheln exakt aneinander.
+const T_ON=1.9,T_OFF=2.0,LOD=[[.012,128],[.035,64],[.12,32],[.24,16],[.45,8]],COARSE=3,BUILD_PER_FRAME=3;
+let terrainOn=false,edgeNb=[],levelOf=()=>COARSE,cand=[],kR=1,nD=null,fc=[],coarse=null,coarseLines=null,water=null,tiles=new Map(),tileGrp=new THREE.Group(),selLine=null,terrainDirty=true;
+planet.add(tileGrp);
+const SAND=C('#d9c79a'),SNOW=C('#f4f7fa'),FLOOR=C('#2c5a78'),ROCK=C('#7d746b');
+function prepField(){
+  let s=0,n=0;faces.forEach(f=>f.neighbors.forEach(j=>{s+=f.center.distanceTo(faces[j].center);n++}));kR=s/n*1.05;
+  cand=faces.map(f=>{const S=new Set([f.id,...f.neighbors]);for(let r=0;r<2;r++)[...S].forEach(j=>faces[j].neighbors.forEach(k=>S.add(k)));
+    const Rf=Math.max(...f.corners.map(c=>c.clone().normalize().distanceTo(f.center)));
+    return [...S].filter(j=>faces[j].center.distanceTo(f.center)<kR+Rf+1e-6)});
+  edgeNb=faces.map(f=>f.corners.map((A,t)=>{const B=f.corners[(t+1)%f.corners.length],M=A.clone().add(B).normalize();let best=-1,bd=9;
+    for(const j of f.neighbors){const dd=faces[j].center.distanceTo(M);if(dd<bd){bd=dd;best=j}}return best}));
+  nD=makeNoise(seed+404);
+}
+function cacheColors(){fc=faces.map(f=>{if(view==='biome')tmpC.set(BIOMES[f.biome].c);else RAMPS[view](f);return [tmpC.r,tmpC.g,tmpC.b]})}
+const W=x=>x>=1?0:(1-x)**4*(4*x+1);
+// Dünen: asymmetrisches Profil (flache Luvseite, steile Leeseite), Kämme leicht gewellt, Höhe per Rauschen moduliert
+const DUNE_W=new THREE.Vector3(.83,.18,.53).normalize(),DUNE_W2=new THREE.Vector3(-.3,.9,.3).normalize(),DUNE_K=2*Math.PI/.016,DUNE_M=110;
+// Gebirge: Ridged-Multifraktal (scharfe Grate, V-Täler), leicht verzerrt
+function ridged(d){const q=d.clone();q.x+=nD(d,2,30)*.012;q.z+=nD(d,2,33)*.012;
+  let sum=0,a=1,fr=22,wgt=1;for(let o=0;o<5;o++){let n=1-Math.abs(nD(q,1,fr));n=n*n*wgt;wgt=Math.min(1,n*1.6);sum+=n*a;a*=.5;fr*=2.1}
+  return (sum-.55)*2600}
+function duneProfile(ph){const s=ph/(2*Math.PI)-Math.floor(ph/(2*Math.PI));const x=s<.78?s/.78:(1-s)/.22;return x*x*(3-2*x)}
+function dune(d){const warp=nD(d,3,140)*9+nD(d,2,600)*2.2;
+  const a=duneProfile(d.dot(DUNE_W)*DUNE_K+warp),b=duneProfile(d.dot(DUNE_W2)*DUNE_K*.7+warp*1.3);
+  const mask=Math.min(1,Math.max(0,nD(d,2,45)*1.6+.75));return DUNE_M*(a*.75+b*.25*(1-mask*.5))*mask-DUNE_M*.3}
+const S={e:0,t:0,r:0,g:0,b:0,v:0,gw:0,sw:0,dw:0,mw:0};
+function sample(fid,d){
+  let ws=0,e=0,t=0,r=0,g=0,b=0,gw=0,sw=0,dw=0,mw=0,rw=0;
+  for(const j of cand[fid]){const c=faces[j].center,dx=d.x-c.x,dy=d.y-c.y,dz=d.z-c.z,w=W(Math.sqrt(dx*dx+dy*dy+dz*dz)/kR);
+    if(w<=0)continue;ws+=w;const f=faces[j];if(f.biome==='grass')gw+=w;else if(f.biome==='steppe')sw+=w;else if(f.biome==='desert')dw+=w;if(f.biome==='mount'||f.biome==='volcanic'){mw+=w;rw+=w}else if(f.biome==='plateau'){mw+=w;rw+=w*.35}else if(f.biome==='glacier'&&!f.water)rw+=w*.6;e+=w*f.elev;t+=w*f.temp;r+=w*fc[j][0];g+=w*fc[j][1];b+=w*fc[j][2]}
+  if(!(ws>0)){ws=1e-9}
+  e/=ws;t/=ws;
+  const amp=140+.28*Math.abs(e); // Relief: Gebirge rauer als Ebenen
+  const det=nD(d,7,60)*2+(nD(d,3,9)*1.2);
+  e+=amp*det;
+  dw/=ws;if(dw>.02)e+=dw*dune(d);
+  mw/=ws;rw/=ws;if(rw>.02)e+=rw*ridged(d);
+  S.gw=gw/ws;S.sw=sw/ws;S.dw=dw;S.mw=mw;S.e=e;S.v=nD(d,4,260);S.t=t-(e>0?amp*det*.0065:0);S.r=r/ws;S.g=g/ws;S.b=b/ws;return S;
+}
+function vColor(s,out){
+  out.setRGB(s.r,s.g,s.b);
+  if(view!=='biome')return out;
+  if(s.e<0)return out.lerp(FLOOR,.5).multiplyScalar(Math.max(.35,1+s.e/6000));
+  if(s.e<35)return out.lerp(SAND,.8);
+  if(s.e>3200)out.lerp(ROCK,Math.min(1,(s.e-3200)/1500)*.7);
+  if(s.t<-6)out.lerp(SNOW,Math.min(1,(-6-s.t)/6));
+  return out.multiplyScalar(1+.16*s.v);
+}
+const scaleOf=e=>1+EXAG*e/MAX_M;
+// Eine Kachel: Facettenpolygon als Fächer, jedes Dreieck n-fach unterteilt, Ränder mit Schürze gegen Risse
+// Randpunkte werden mit der Auflösung min(eigene, Nachbar) abgetastet und linear verbunden -> keine Stufen zwischen LOD-Stufen
+function edgeSample(A,B,u,res,owner){
+  const d=new THREE.Vector3(),x=u*res,k0=Math.min(res-1,Math.floor(x+1e-9)),w=x-k0;
+  d.copy(A).lerp(B,k0/res).normalize();const s0={...sample(owner,d)};
+  if(w<1e-9)return s0;
+  d.copy(A).lerp(B,(k0+1)/res).normalize();const s1=sample(owner,d);
+  for(const key in s0)s0[key]=s0[key]*(1-w)+s1[key]*w;return s0;
+}
+function tileData(fid,n){
+  const f=faces[fid],k=f.corners.length,Cc=f.center,pos=[],col=[],bio=[],clim=[],idx=[],map=new Map(),edge=[];
+  const q=new THREE.Vector3(),d=new THREE.Vector3(),cc=new THREE.Color();
+  const vert=(x,y,z,E)=>{const key=Math.round(x*1e6)+','+Math.round(y*1e6)+','+Math.round(z*1e6);let i=map.get(key);if(i!==undefined)return i;
+    q.set(x,y,z);d.copy(q).normalize();const s=E?edgeSample(E.A,E.B,E.u,E.res,E.owner):sample(fid,d),m=scaleOf(s.e);vColor(s,cc);
+    i=pos.length/3;pos.push(x*m,y*m,z*m);col.push(cc.r,cc.g,cc.b);
+    const kb=Math.min(1,Math.max(0,(s.e-25)/50))*(s.t>-6?1:0)*(s.e<3200?1:0);bio.push(s.gw*kb,s.sw*kb,s.dw*Math.min(1,Math.max(0,(s.e-5)/30)),s.mw*Math.min(1,Math.max(0,(s.e-20)/60)));clim.push(s.t);map.set(key,i);return i};
+  for(let t=0;t<k;t++){const A=f.corners[t],B=f.corners[(t+1)%k],g=[],nb=edgeNb[fid][t],res=Math.min(n,levelOf(nb)),owner=Math.min(fid,nb);
+    // Richtung der Kante kanonisch (kleinere Facetten-ID zuerst), damit beide Seiten identisch rechnen
+    const flip=owner!==fid,EA=flip?B:A,EB=flip?A:B;
+    for(let i=0;i<=n;i++){g[i]=[];for(let j=0;j<=n-i;j++){const a=i/n,b=j/n,c=1-a-b;
+      const E=(i+j===n)?{A:EA,B:EB,u:flip?a:b,res,owner}:null;
+      g[i][j]=vert(Cc.x*c+A.x*a+B.x*b,Cc.y*c+A.y*a+B.y*b,Cc.z*c+A.z*a+B.z*b,E)}}
+    for(let i=0;i<n;i++)for(let j=0;j<n-i;j++){idx.push(g[i][j],g[i+1][j],g[i][j+1]);if(j<n-i-1)idx.push(g[i+1][j],g[i+1][j+1],g[i][j+1])}
+    for(let i=n;i>0;i--)edge.push([g[i][n-i],g[i-1][n-i+1]]); // Kante A->B
+  }
+  const mainIdx=idx.length,mainVerts=pos.length/3;const lp=[];
+  for(const [a,b] of edge){ // Schürze nach innen/unten
+    const a2=pos.length/3;pos.push(pos[a*3]*.985,pos[a*3+1]*.985,pos[a*3+2]*.985);col.push(col[a*3]*.7,col[a*3+1]*.7,col[a*3+2]*.7);bio.push(bio[a*4],bio[a*4+1],bio[a*4+2],bio[a*4+3]);clim.push(clim[a]);
+    const b2=pos.length/3;pos.push(pos[b*3]*.985,pos[b*3+1]*.985,pos[b*3+2]*.985);col.push(col[b*3]*.7,col[b*3+1]*.7,col[b*3+2]*.7);bio.push(bio[b*4],bio[b*4+1],bio[b*4+2],bio[b*4+3]);clim.push(clim[b]);
+    idx.push(a,a2,b,b,a2,b2);
+    lp.push(pos[a*3]*1.0002,pos[a*3+1]*1.0002,pos[a*3+2]*1.0002,pos[b*3]*1.0002,pos[b*3+1]*1.0002,pos[b*3+2]*1.0002);
+  }
+  return {pos,col,bio,clim,idx,lp,mainIdx,mainVerts};
+}
+const tMat=new THREE.MeshLambertMaterial({vertexColors:true}),lMat=new THREE.LineBasicMaterial({color:0x0b1020,transparent:true,opacity:.2});
+function makeGeo(D){const g=new THREE.BufferGeometry();g.setAttribute('position',new THREE.Float32BufferAttribute(D.pos,3));g.setAttribute('color',new THREE.Float32BufferAttribute(D.col,3));g.setAttribute('bio',new THREE.Float32BufferAttribute(D.bio,4));g.setAttribute('clim',new THREE.Float32BufferAttribute(D.clim,1));
+  // Normalen nur aus der Oberfläche, Schürzen übernehmen die Normale ihres oberen Punkts
+  g.setIndex(D.idx.slice(0,D.mainIdx));g.computeVertexNormals();const nr=g.attributes.normal.array;
+  for(let i=D.mainIdx;i<D.idx.length;i+=6){const a=D.idx[i],a2=D.idx[i+1],b=D.idx[i+2],b2=D.idx[i+5];for(let c=0;c<3;c++){nr[a2*3+c]=nr[a*3+c];nr[b2*3+c]=nr[b*3+c]}}
+  g.setIndex(D.idx);return g}
+function buildTerrain(){
+  const t0=performance.now();
+  clearTerrain();prepField();cacheColors();
+  // Grobe Gesamtkachelung (immer da), aus der fein gerenderte Kacheln ausgeblendet werden
+  const P=[],Cl=[],I=[],L=[];coarse={ranges:[],lranges:[]};
+  const NR=[],BI=[],CT=[];levelOf=()=>COARSE;
+  for(const f of faces){const D=tileData(f.id,COARSE),o=P.length/3,g=makeGeo(D);
+    coarse.ranges[f.id]=[I.length,D.idx.length];coarse.lranges[f.id]=[L.length/3,D.lp.length/3];
+    P.push(...D.pos);Cl.push(...D.col);BI.push(...D.bio);CT.push(...D.clim);NR.push(...g.attributes.normal.array);g.dispose();for(const i of D.idx)I.push(i+o);L.push(...D.lp)}
+  coarse.full=new Uint32Array(I);
+  const cg=new THREE.BufferGeometry();cg.setAttribute('position',new THREE.Float32BufferAttribute(P,3));cg.setAttribute('color',new THREE.Float32BufferAttribute(Cl,3));
+  cg.setAttribute('normal',new THREE.Float32BufferAttribute(NR,3));cg.setAttribute('bio',new THREE.Float32BufferAttribute(BI,4));cg.setAttribute('clim',new THREE.Float32BufferAttribute(CT,1));cg.setIndex(new THREE.BufferAttribute(coarse.full,1));
+  coarse.mesh=new THREE.Mesh(cg,tMatS);
+  const lg=new THREE.BufferGeometry();lg.setAttribute('position',new THREE.Float32BufferAttribute(L,3));coarse.lfull=L;
+  coarse.lines=new THREE.LineSegments(lg,lMat);
+  // Wasser: das ebene Goldberg-Polyeder selbst ist der Meeresspiegel (Facetten intern flach)
+  const wp=[];faces.forEach(f=>{const k=f.corners.length;for(let i=0;i<k;i++){const a=f.corners[i],b=f.corners[(i+1)%k];wp.push(f.center.x,f.center.y,f.center.z,a.x,a.y,a.z,b.x,b.y,b.z)}});
+  const wg=new THREE.BufferGeometry();wg.setAttribute('position',new THREE.Float32BufferAttribute(wp,3));{const n=new Float32Array(wp.length);for(let i=0;i<wp.length;i+=3){const l=Math.hypot(wp[i],wp[i+1],wp[i+2]);n[i]=wp[i]/l;n[i+1]=wp[i+1]/l;n[i+2]=wp[i+2]/l}wg.setAttribute('normal',new THREE.BufferAttribute(n,3))}
+  water=new THREE.Mesh(wg,new THREE.MeshLambertMaterial({color:0x2a69a8,transparent:true,opacity:.8}));water.renderOrder=2;
+  planet.add(coarse.mesh,coarse.lines,water);terrainDirty=false;
+  setTerrainVisible(terrainOn);
+  console.log('terrain coarse ms',Math.round(performance.now()-t0));
+}
+function clearTerrain(){
+  if(typeof grass!=='undefined'&&grass){planet.remove(grass);grass.geometry.dispose();grass=null;gCenter.set(9,9,9)}
+  if(coarse){planet.remove(coarse.mesh,coarse.lines,water);coarse.mesh.geometry.dispose();coarse.lines.geometry.dispose();water.geometry.dispose();coarse=null}
+  for(const t of tiles.values()){tileGrp.remove(t.mesh,t.lines);t.mesh.geometry.dispose();t.lines.geometry.dispose()}tiles.clear();
+  if(selLine){planet.remove(selLine);selLine.geometry.dispose();selLine=null}
+}
+function refreshCoarseIndex(){
+  const parts=[];let n=0;for(const f of faces){if(tiles.has(f.id))continue;const [s,c]=coarse.ranges[f.id];parts.push([s,c]);n+=c}
+  const out=new Uint32Array(n);let o=0;for(const [s,c] of parts){out.set(coarse.full.subarray(s,s+c),o);o+=c}
+  coarse.mesh.geometry.setIndex(new THREE.BufferAttribute(out,1));
+  const L=[];for(const f of faces){if(tiles.has(f.id))continue;const [s,c]=coarse.lranges[f.id];for(let i=s*3;i<(s+c)*3;i++)L.push(coarse.lfull[i])}
+  coarse.lines.geometry.setAttribute('position',new THREE.Float32BufferAttribute(L,3));
+}
+function setTerrainVisible(on){
+  mesh.visible=lines.visible=!on;arrows.visible=!on&&view==='plates';
+  if(coarse){coarse.mesh.visible=coarse.lines.visible=water.visible=on}tileGrp.visible=on;if(selLine)selLine.visible=on;
+}
+const camL=new THREE.Vector3();let lodTick=0;
+function updateLOD(){
+  if(!terrainOn||!coarse||(lodTick++%6))return;
+  camL.copy(camera.position);planet.worldToLocal(camL);
+  const want=new Map();
+  for(const f of faces){const d=camL.distanceTo(f.center);for(const [r,n] of LOD)if(d<r+(camL.length()-1)*.6){if(f.center.dot(camL)>0)want.set(f.id,{n,d});break}}
+  let changed=false;
+  // Nachbarstufe zählt erst, wenn deren Kachel tatsächlich gebaut ist
+  levelOf=j=>tiles.has(j)?tiles.get(j).n:COARSE;
+  const keyOf=(id,n)=>n+':'+edgeNb[id].map(j=>Math.min(n,want.has(j)?want.get(j).n:COARSE)).join(',');
+  for(const [id,t] of tiles)if(!want.has(id)){tileGrp.remove(t.mesh,t.lines);t.mesh.geometry.dispose();t.lines.geometry.dispose();tiles.delete(id);changed=true}
+  levelOf=j=>want.has(j)?want.get(j).n:COARSE;
+  const todo=[...want].filter(([id,w])=>!tiles.has(id)||tiles.get(id).key!==keyOf(id,w.n)).sort((a,b)=>a[1].d-b[1].d).slice(0,BUILD_PER_FRAME);
+  for(const [id,w] of todo){const old=tiles.get(id);if(old){tileGrp.remove(old.mesh,old.lines);old.mesh.geometry.dispose();old.lines.geometry.dispose()}
+    const D=tileData(id,w.n),m=new THREE.Mesh(makeGeo(D),tMatS),lg=new THREE.BufferGeometry();lg.setAttribute('position',new THREE.Float32BufferAttribute(D.lp,3));
+    const l=new THREE.LineSegments(lg,lMat);tileGrp.add(m,l);tiles.set(id,{mesh:m,lines:l,n:w.n,key:keyOf(id,w.n)});changed=true}
+  if(changed)refreshCoarseIndex();
+}
+function updateSelLine(){
+  if(selLine){planet.remove(selLine);selLine.geometry.dispose();selLine=null}
+  if(selected<0||!coarse)return;
+  const f=faces[selected],p=[],d=new THREE.Vector3(),k=f.corners.length;
+  for(let t=0;t<k;t++){const A=f.corners[t],B=f.corners[(t+1)%k];for(let i=0;i<=24;i++){const q=A.clone().lerp(B,i/24);d.copy(q).normalize();const s=sample(f.id,d);q.multiplyScalar(scaleOf(Math.max(0,s.e))*1.0003);p.push(q.x,q.y,q.z)}}
+  const g=new THREE.BufferGeometry();g.setAttribute('position',new THREE.Float32BufferAttribute(p,3));
+  selLine=new THREE.Line(g,new THREE.LineBasicMaterial({color:0xffe27a}));selLine.renderOrder=3;planet.add(selLine);selLine.visible=terrainOn;
+}
+function terrainTick(){
+  const on=terrainOn?dist<T_OFF:dist<T_ON;
+  if(on&&terrainDirty)buildTerrain();
+  if(on!==terrainOn){terrainOn=on;setTerrainVisible(on)}
+  updateLOD();
+}
+
+// ---------- Beschriftung der Facetten (Information nie nur über Farbe) ----------
+const ABBR={ocean:'OZ',coast:'KÜ',reef:'KR',glacier:'GL',tundra:'TU',taiga:'TA',forest:'WA',grass:'GR',steppe:'ST',desert:'WÜ',savanna:'SA',rain:'RW',swamp:'SM',mangrove:'MA',mount:'GE',plateau:'HP',volcanic:'VU',karst:'KA',fjord:'FJ',river:'FT'};
+const BSYM=c=>c>.25?'▲':c<-.25?'▼':'≈'; // konvergent / divergent / Transform
+let labelMesh=null,labelTex=null;
+function labelText(f){
+  switch(view){
+    case 'biome':return ABBR[f.biome];
+    case 'elev':return (f.elev<0?'−':'')+(Math.abs(f.elev)/1000).toFixed(1);
+    case 'temp':return Math.round(f.temp)+'°';
+    case 'moist':return f.water?'':Math.round(f.moist*10)*10+'%';
+    case 'plates':return (f.plateInfo.cont?'K':'O')+f.plate+(f.bnd?BSYM(f.bnd.conv):'');
+  }return '';
+}
+function buildLabels(){
+  if(labelMesh){planet.remove(labelMesh);labelMesh.geometry.dispose();labelTex.dispose();labelMesh=null}
+  const txt=faces.map(labelText),uniq=[...new Set(txt.filter(Boolean))],CW=128,CH=64,cols=16,rows=Math.ceil(uniq.length/cols);
+  const cv=document.createElement('canvas');cv.width=CW*cols;cv.height=CH*Math.max(1,rows);const cx=cv.getContext('2d');
+  cx.font='800 40px "Hanken Grotesk",system-ui,sans-serif';cx.textAlign='center';cx.textBaseline='middle';cx.lineJoin='round';
+  uniq.forEach((t,i)=>{const x=(i%cols)*CW+CW/2,y=Math.floor(i/cols)*CH+CH/2+2;cx.lineWidth=9;cx.strokeStyle='rgba(10,14,28,.9)';cx.strokeText(t,x,y);cx.fillStyle='#fff';cx.fillText(t,x,y)});
+  labelTex=new THREE.CanvasTexture(cv);labelTex.anisotropy=renderer.capabilities.getMaxAnisotropy();
+  const P=[],U=[],I=[],e=new THREE.Vector3(),n=new THREE.Vector3(),Y=new THREE.Vector3(0,1,0),X=new THREE.Vector3(1,0,0);
+  const size=Math.sqrt(4*Math.PI/faces.length)*.36;
+  faces.forEach((f,fi)=>{const t=txt[fi];if(!t)return;const k=uniq.indexOf(t),u0=(k%cols)/cols,v0=1-(Math.floor(k/cols)+1)/rows*1,u1=u0+1/cols,v1=v0+1/rows;
+    let r=terrainOn&&coarse?Math.max(...[f.center,...f.corners.map(c=>c.clone().lerp(f.center,.5).normalize())].map(d=>scaleOf(Math.max(0,sample(f.id,d).e))))+.003:radiusOf(f)+.0012;
+    const c=f.center.clone().multiplyScalar(r);e.crossVectors(Math.abs(f.center.y)>.98?X:Y,f.center).normalize();n.crossVectors(f.center,e);
+    const s=(f.water&&view==='biome'?size*.75:size)*(terrainOn?.6:1),w=s*Math.max(1,t.length/2.2),h=s*.5;
+    const o=P.length/3;for(const [a,b] of [[-1,-1],[1,-1],[1,1],[-1,1]]){const p=c.clone().addScaledVector(e,-a*w).addScaledVector(n,b*h);P.push(p.x,p.y,p.z)}
+    // u läuft gegen e, damit die Schrift von außen gesehen nicht gespiegelt ist
+    U.push(u1,v0,u0,v0,u0,v1,u1,v1);I.push(o,o+1,o+2,o,o+2,o+3)});
+  const g=new THREE.BufferGeometry();g.setAttribute('position',new THREE.Float32BufferAttribute(P,3));g.setAttribute('uv',new THREE.Float32BufferAttribute(U,2));g.setIndex(I);
+  labelMesh=new THREE.Mesh(g,new THREE.MeshBasicMaterial({map:labelTex,transparent:true,depthWrite:false,side:THREE.DoubleSide}));labelMesh.renderOrder=5;
+  planet.add(labelMesh);labelsOnFor=terrainOn;
+}
+let labelsOnFor=null,showLabels=true;
+function labelTick(){ // in der Nahansicht ausblenden (dort Info per Tippen)
+  if(!labelMesh)return;if(labelsOnFor!==terrainOn&&(!terrainOn||coarse))buildLabels();
+  labelMesh.visible=showLabels;labelMesh.material.opacity=Math.min(1,Math.max(0,(dist-1.12)/.12));
+}
+
+// ---------- Gras: instanzierte Halme nur nah an der Kamera ----------
+// Halme liegen auf einem festen Raster in der (ebenen) Facette -> beim Verschieben springt nichts.
+const G_R=.011,G_S=.00011,G_MAX=42000,G_ALT=.019,G_H=.00042;
+let grass=null,gCenter=new THREE.Vector3(9,9,9),gTime=0;
+const grassMat=new THREE.ShaderMaterial({
+  uniforms:{grow:{value:1},time:{value:0},sunL:tMatS.uniforms.sunL,camL:tMatS.uniforms.camL,cenL:{value:new THREE.Vector3()},R:{value:G_R},haze:tMatS.uniforms.haze},
+  vertexShader:`attribute vec3 iPos;attribute vec4 iP;uniform float time,R,grow;uniform vec3 cenL,camL;varying float vY,vDist;varying vec3 vUp;varying vec4 vI;
+    void main(){vec3 up=normalize(iPos);vec3 t0=normalize(cross(abs(up.y)>.98?vec3(1,0,0):vec3(0,1,0),up)),t1=cross(up,t0);
+      float c=cos(iP.x),s=sin(iP.x);vec3 bx=t0*c+t1*s,bz=-t0*s+t1*c;
+      float fade=1.0-smoothstep(R*.5,R,length(iPos-cenL));float h=iP.y*fade*grow,y=position.y;
+      float w=sin(time*1.8+dot(iPos,vec3(9000.,7000.,8000.)))*.3+sin(time*.7+dot(iPos,vec3(2500.,-1800.,1200.)))*.45;
+      vec3 p=iPos+bx*position.x*h*.11+up*y*h+(t0*.8+t1*.6)*w*y*y*h*.55+bz*y*y*h*.22;
+      vY=y;vUp=up;vI=iP;vDist=length(camL-p);gl_Position=projectionMatrix*modelViewMatrix*vec4(p,1.0);}`,
+  fragmentShader:`uniform vec3 sunL,haze;varying float vY,vDist;varying vec3 vUp;varying vec4 vI;
+    void main(){vec3 base=mix(vec3(.16,.30,.09),vec3(.42,.58,.20),vY);
+      vec3 dry=mix(vec3(.38,.34,.18),vec3(.74,.66,.40),vY);base=mix(base,dry,vI.z)*(.85+.3*vI.w);
+      float dif=max(dot(vUp,sunL),0.0);vec3 col=base*(.42+.85*dif);
+      col=mix(col,haze,(1.0-exp(-vDist*3.2))*.55);gl_FragColor=vec4(col,1.0);}`,
+  side:THREE.DoubleSide
+});
+function bladeGeo(){ // 3 Segmente, spitz zulaufend
+  const P=[-.5,0,0,.5,0,0,-.4,.35,0,.4,.35,0,-.25,.7,0,.25,.7,0,0,1,0],I=[0,1,2,1,3,2,2,3,4,3,5,4,4,5,6];
+  const g=new THREE.InstancedBufferGeometry();g.setAttribute('position',new THREE.Float32BufferAttribute(P,3));g.setIndex(I);return g;
+}
+function buildGrass(C){
+  const t0=performance.now(),pos=[],prm=[],e=new THREE.Vector3(),n=new THREE.Vector3(),q=new THREE.Vector3(),d=new THREE.Vector3(),Y=new THREE.Vector3(0,1,0),X=new THREE.Vector3(1,0,0);
+  // Facetten im Umkreis
+  const near=faces.filter(f=>f.center.distanceTo(C)<G_R+kR);
+  for(const f of near){
+    if(f.water)continue;
+    e.crossVectors(Math.abs(f.center.y)>.98?X:Y,f.center).normalize();n.crossVectors(f.center,e);
+    // C auf die Facettenebene projizieren
+    const cp=C.clone().multiplyScalar(1/C.dot(f.center)),cu=cp.clone().sub(f.center).dot(e),cv=cp.clone().sub(f.center).dot(n);
+    const i0=Math.floor((cu-G_R)/G_S),i1=Math.ceil((cu+G_R)/G_S),j0=Math.floor((cv-G_R)/G_S),j1=Math.ceil((cv+G_R)/G_S);
+    for(let i=i0;i<=i1;i++)for(let j=j0;j<=j1;j++){
+      let hsh=Math.imul(i*73856093^j*19349663^f.id*83492791,2654435761)>>>0;const rnd=()=>(hsh=Math.imul(hsh^hsh>>>15,2246822507)>>>0,hsh/4294967296);
+      const u=(i+rnd())*G_S,v=(j+rnd())*G_S;if((u-cu)**2+(v-cv)**2>G_R*G_R)continue;
+      q.copy(f.center).addScaledVector(e,u).addScaledVector(n,v);d.copy(q).normalize();
+      let own=true;const df=d.dot(f.center);for(const k of f.neighbors)if(d.dot(faces[k].center)>df){own=false;break}if(!own)continue;
+      const s=sample(f.id,d),gw=s.gw,sw=s.sw,kb=Math.min(1,Math.max(0,(s.e-25)/50))*(s.t>-6?1:0);
+      const p=(gw+sw)*kb;if(p<=0||rnd()>p)continue;
+      const dryness=sw/(gw+sw);q.multiplyScalar(scaleOf(s.e)-.000015);
+      pos.push(q.x,q.y,q.z);prm.push(rnd()*6.283,G_H*(.55+.6*rnd())*(1-.4*dryness),dryness,rnd());
+      if(pos.length/3>=G_MAX)break;
+    }
+  }
+  if(grass){planet.remove(grass);grass.geometry.dispose()}
+  const g=bladeGeo();g.setAttribute('iPos',new THREE.InstancedBufferAttribute(new Float32Array(pos),3));g.setAttribute('iP',new THREE.InstancedBufferAttribute(new Float32Array(prm),4));
+  g.instanceCount=pos.length/3;grass=new THREE.Mesh(g,grassMat);grass.frustumCulled=false;planet.add(grass);
+  gCenter.copy(C);grassInfo={blades:pos.length/3,ms:Math.round(performance.now()-t0)};
+}
+let grassInfo={blades:0,ms:0};
+function grassTick(dt){
+  const on=terrainOn&&coarse&&(dist-1)<G_ALT&&view==='biome';
+  if(!on){if(grass)grass.visible=false;return}
+  if(gCenter.angleTo(gDir)>G_R*.3)buildGrass(gDir.clone());
+  grass.visible=true;gTime+=dt;grassMat.uniforms.grow.value=Math.min(1,Math.max(0,(G_ALT-(dist-1))/(G_ALT*.4)));grassMat.uniforms.time.value=gTime;grassMat.uniforms.cenL.value.copy(gDir).multiplyScalar(gS);
+}
+
+// ---------- Steuerung: Arcball-Drehen, Pinch-/Rad-Zoom, Tippen = Auswahl ----------
+const ptrs=new Map();let lastPinch=0,moved=0,vel=new THREE.Vector3(),lastT=0,downT=0;
+const qTmp=new THREE.Quaternion();
+function rotateBy(dx,dy){
+  const sp=(dist-1)/innerHeight*.75; // Oberfläche folgt etwa dem Finger
+  const axis=new THREE.Vector3(dy,dx,0),ang=axis.length()*sp;
+  if(ang<1e-6)return 0;
+  axis.normalize();qTmp.setFromAxisAngle(axis,ang);planet.quaternion.premultiply(qTmp);
+  return ang;
+}
+canvas.addEventListener('pointerdown',e=>{canvas.setPointerCapture(e.pointerId);ptrs.set(e.pointerId,{x:e.clientX,y:e.clientY});moved=0;vel.set(0,0,0);downT=performance.now();
+  if(ptrs.size===2){const [a,b]=[...ptrs.values()];lastPinch=Math.hypot(a.x-b.x,a.y-b.y);lastAng=Math.atan2(b.y-a.y,b.x-a.x);
+    const now=performance.now();if(now-last2Tap<350){resetView();last2Tap=0}else last2Tap=now}
+  btn=e.button});
+canvas.addEventListener('pointermove',e=>{
+  const p=ptrs.get(e.pointerId);if(!p)return;
+  const dx=e.clientX-p.x,dy=e.clientY-p.y;p.x=e.clientX;p.y=e.clientY;moved+=Math.abs(dx)+Math.abs(dy);
+  if(ptrs.size===1&&(btn===1||btn===2||e.shiftKey)){twist(dx*.006);return}
+  if(ptrs.size===1){rotateBy(dx,dy);const now=performance.now(),dt=Math.max(now-lastT,8);lastT=now;vel.set(dx/dt*16,dy/dt*16,0)}
+  else if(ptrs.size===2){const [a,b]=[...ptrs.values()],d=Math.hypot(a.x-b.x,a.y-b.y);
+    if(lastPinch>0)zoomAlt(lastPinch/d,true);lastPinch=d;moved+=99;
+    const ang=Math.atan2(b.y-a.y,b.x-a.x);let da=ang-lastAng;if(da>Math.PI)da-=2*Math.PI;if(da<-Math.PI)da+=2*Math.PI;lastAng=ang;twist(da);
+    rotateBy(dx/2,dy/2);}
+});
+function up(e){
+  if(!ptrs.has(e.pointerId))return;
+  const single=ptrs.size===1;ptrs.delete(e.pointerId);
+  if(single&&moved<8&&performance.now()-downT<500)pick(e.clientX,e.clientY);
+  if(ptrs.size<2)lastPinch=0;
+  if(performance.now()-lastT>80)vel.set(0,0,0);
+}
+canvas.addEventListener('pointerup',up);canvas.addEventListener('pointercancel',up);
+canvas.addEventListener('wheel',e=>{e.preventDefault();zoomAlt(Math.exp(e.deltaY*.002))},{passive:false});
+canvas.addEventListener('contextmenu',e=>e.preventDefault());
+let lastAng=0,last2Tap=0,btn=0;
+// Ansicht drehen = Planet um die Blickachse (Welt-z) drehen; Inhalt folgt den Fingern
+const Z_AX=new THREE.Vector3(0,0,1);
+function twist(a){if(a)planet.rotateOnWorldAxis(Z_AX,-a)}
+function northUp(){const n=new THREE.Vector3(0,1,0).applyQuaternion(planet.quaternion);planet.rotateOnWorldAxis(Z_AX,Math.atan2(n.x,n.y))}
+addEventListener('keydown',e=>{if(e.key==='q'||e.key==='Q')twist(-.15);if(e.key==='e'||e.key==='E')twist(.15)});
+// Zoom wirkt auf die Höhe über der Oberfläche -> auch ganz nah gleichmäßig
+function zoomAlt(f,now){zoomTo(1+(distTarget-1)*f,now)}
+function zoomTo(d,now){distTarget=Math.min(8,Math.max(MIN_D,d));if(now)dist=distTarget}
+const MIN_D=1.012;
+const ray=new THREE.Raycaster(),ndc=new THREE.Vector2();
+function pick(x,y){
+  ndc.set(x/innerWidth*2-1,-(y/innerHeight)*2+1);ray.setFromCamera(ndc,camera);
+  const hit=ray.intersectObjects(terrainOn&&coarse?[coarse.mesh,...tileGrp.children.filter(o=>o.isMesh)]:[mesh])[0];
+  let id=-1;if(hit){const d=planet.worldToLocal(hit.point.clone()).normalize();let best=-2;for(const f of faces){const v=f.center.dot(d);if(v>best){best=v;id=f.id}}}
+  selected=id===selected?-1:id;
+  recolor();showInfo();updateSelLine();
+}
+
+// ---------- UI ----------
+const sizesEl=document.getElementById('sizes');
+const LABEL={3:'92',4:'162',6:'362',8:'642',9:'812',10:'1002',11:'1212'};
+sizesEl.innerHTML=SIZES.map(n=>`<button data-n="${n}" aria-pressed="${n===N}" title="GP(${n},0)">${LABEL[n]}</button>`).join('');
+sizesEl.addEventListener('click',e=>{const b=e.target.closest('button');if(!b)return;N=+b.dataset.n;
+  sizesEl.querySelectorAll('button').forEach(x=>x.setAttribute('aria-pressed',x===b));build()});
+document.getElementById('reroll').onclick=()=>{seed=(seed*48271+11)%2147483647;build(false)};
+const viewsEl=document.getElementById('views');
+viewsEl.addEventListener('click',e=>{const b=e.target.closest('button');if(!b)return;view=b.dataset.v;viewsEl.querySelectorAll('button').forEach(x=>x.setAttribute('aria-pressed',x===b));recolor();renderLegend();arrows.visible=!terrainOn&&view==='plates';terrainDirty=true;clearTerrain();if(terrainOn)buildTerrain();buildLabels()});
+const lblBtn=document.getElementById('lbl');lblBtn.onclick=()=>{showLabels=!showLabels;lblBtn.setAttribute('aria-pressed',showLabels)};
+const pentBtn=document.getElementById('pent');
+pentBtn.onclick=()=>{showPent=!showPent;pentBtn.setAttribute('aria-pressed',showPent);pentBtn.style.background=showPent?'#e0457b':'';recolor()};
+function resetView(){northUp();vel.set(0,0,0)}
+document.getElementById('reset').onclick=()=>{faceLand();distTarget=HOME;vel.set(0,0,0);selected=-1;recolor();showInfo()};
+
+function resize(){renderer.setSize(innerWidth,innerHeight,false);camera.aspect=innerWidth/innerHeight;camera.updateProjectionMatrix();
+  const half=Math.min(20,Math.atan(Math.tan(20*Math.PI/180)*camera.aspect)*180/Math.PI);const h=1.25/Math.sin(half*Math.PI/180);if(distTarget===HOME)dist=distTarget=h;HOME=h}
+addEventListener('resize',resize);resize();
+const TILT_MAX=42*Math.PI/180,TILT_FAR=2.1,TILT_NEAR=1.16;
+function smooth(a,b,x){const k=Math.min(1,Math.max(0,(x-a)/(b-a)));return k*k*(3-2*k)}
+const SPH=new THREE.Sphere(new THREE.Vector3(),1),RAY=new THREE.Ray(),CORN=[new THREE.Vector2(-1,1),new THREE.Vector2(1,1)];let tiltNow=0,gS=1;const gDir=new THREE.Vector3(),qInv=new THREE.Quaternion();
+// Kamera folgt der Geländehöhe unter der Bildmitte (sonst steckt sie nah gezoomt im Gebirge)
+function groundTarget(){if(!terrainOn||!coarse)return 1;qInv.copy(planet.quaternion).invert();gDir.set(0,0,1).applyQuaternion(qInv);
+  let id=0,best=-2;for(const f of faces){const v=f.center.dot(gDir);if(v>best){best=v;id=f.id}}let g=scaleOf(Math.max(0,sample(id,gDir).e));
+  for(let k=0;k<6;k++){const a=k*1.047,r=Math.min(.03,Math.max(.004,(dist-1)*.6));ring.copy(gDir).addScaledVector(gT0.crossVectors(gDir,Math.abs(gDir.y)<.9?Y_AX:X_AX).normalize(),Math.cos(a)*r).addScaledVector(gT1.crossVectors(gDir,gT0),Math.sin(a)*r).normalize();
+    const v=scaleOf(Math.max(0,sample(id,ring).e))-r*.35;if(v>g)g=v}return g}
+const Y_AX=new THREE.Vector3(0,1,0),X_AX=new THREE.Vector3(1,0,0),ring=new THREE.Vector3(),gT0=new THREE.Vector3(),gT1=new THREE.Vector3();
+function pose(th,t){
+  const alt=dist-1;camera.position.set(0,-alt*Math.sin(th),gS+alt*Math.cos(th));camera.lookAt(0,0,t*gS);camera.userData.th=th;
+  camera.updateMatrixWorld();
+  if(th===0)return true;
+  for(const c of CORN){RAY.origin.copy(camera.position);RAY.direction.set(c.x,c.y,.5).unproject(camera).sub(camera.position).normalize();if(!RAY.intersectsSphere(SPH))return false}
+  return true;
+}
+const reduce=matchMedia('(prefers-reduced-motion: reduce)').matches;
+let ftAvg=16,lastF=performance.now(),fCount=0,pr=Math.min(devicePixelRatio,2);
+function loop(){
+  const near=dist<T_OFF; // nah: keine Eigendrehung, kein Nachschwung
+  if(near)vel.set(0,0,0);
+  if(ptrs.size===0&&vel.lengthSq()>1e-4){rotateBy(vel.x,vel.y);vel.multiplyScalar(.93)}
+  else if(ptrs.size===0&&!reduce&&!near&&selected<0){planet.rotateOnWorldAxis(new THREE.Vector3(0,1,0),.0012)}
+  dist+=(distTarget-dist)*.18;
+  // Kamera kippt beim Hineinzoomen weich von Draufsicht (0°) in Schrägsicht (bis TILT_MAX)
+  // Neigung wird so begrenzt, dass die oberen Bildecken immer die Planetenoberfläche treffen (kein Himmel)
+  gS+=(groundTarget()-gS)*.12;
+  qInv.copy(planet.quaternion).invert();tMatS.uniforms.sunL.value.copy(SUN_W).applyQuaternion(qInv);
+  const t=smooth(TILT_FAR,TILT_NEAR,dist);
+  let lo=0,hi=t*TILT_MAX;
+  if(!pose(hi,t)){lo=0;for(let i=0;i<14;i++){const m=(lo+hi)/2;if(pose(m,t))lo=m;else hi=m}pose(lo,t)}
+  tiltNow=camera.userData.th;
+  terrainTick();labelTick();grassTick(Math.min(.05,(performance.now()-lastF)/1000));
+  const nr=Math.max(.0004,(dist-1)*.05);if(Math.abs(camera.near-nr)>1e-5){camera.near=nr;camera.updateProjectionMatrix()}
+  tMatS.uniforms.camL.value.copy(camera.position);planet.worldToLocal(tMatS.uniforms.camL.value);
+  renderer.render(scene,camera);requestAnimationFrame(loop);
+  // Auflösung automatisch senken, wenn das Gerät nicht hinterherkommt (Ziel ~40 fps)
+  const now=performance.now();ftAvg=ftAvg*.95+(now-lastF)*.05;lastF=now;
+  if(++fCount%90===0&&ftAvg>25&&pr>1){pr=Math.max(1,pr-.25);renderer.setPixelRatio(pr);resize()}
+}
+build();loop();
+window.__dbg=()=>[gS,dist,camera.position.toArray(),groundTarget()];window.__gb={get grass(){return grassInfo},focus:id=>{planet.quaternion.setFromUnitVectors(faces[id].center,new THREE.Vector3(0,0,1));northUp()},q:()=>planet.quaternion.toArray().map(v=>v.toFixed(6)).join(),tileMs:()=>{const t0=performance.now();for(let i=0;i<5;i++)tileData(i,32);return (performance.now()-t0)/5},dbg:()=>{let mx=0;for(const f of faces.slice(0,300))for(const g of f.neighbors){const A=f.corners[0];for(let t=0;t<=10;t++){const d=A.clone().normalize();const e1=sample(f.id,d).e,e2=sample(g,d).e;mx=Math.max(mx,Math.abs(e1-e2))}}return [mx,kR]},get terrain(){return {on:terrainOn,tiles:tiles.size}},zoomTo,get tilt(){return tiltNow*180/Math.PI},get faces(){return faces},pick,get selected(){return selected}};
+}
+</script>
+</body>
+</html>
