@@ -1388,6 +1388,14 @@ function fmPaint(d,r){const [u,v]=fmUV(d),cx=u*FM_N,cy=v*FM_N,R=r*1.15/(2*FM_S)*
   fmDirty=1;if(!trail.some(p=>p.d.distanceTo(d)<r*.8)){trail.push({d:d.clone(),r});mdDirty=true}}
 function fmReset(c,B){fogMask.fill(0);fogTex.needsUpdate=true;trail=[];SHU.fogC.value.copy(c);SHU.fogU.value.copy(B[0]);SHU.fogV.value.copy(B[1]);SHU.fogS.value=FM_S}
 function faceOf(d,hint){let f=hint,best=faces[f].center.dot(d);for(let it=0;it<20;it++){let nf=f;for(const j of faces[f].neighbors){const v=faces[j].center.dot(d);if(v>best){best=v;nf=j}}if(nf===f)break;f=nf}return f}
+// Rand des Nebels finden: Strahlen vom Mittelpunkt, erster unerkundeter Punkt je Richtung; nah am Siedler, nicht dort, wo andere schon hingehen
+function frontier(o,ctr,S,budget,t){const B=S.B,n=20,a0=Math.random()*6.283;let best=null,bv=1e9;S.badEdges=(S.badEdges||[]).filter(q=>t-q.t<90);
+  for(let k=0;k<n;k++){const a=a0+k/n*6.283,c=Math.cos(a),sn=Math.sin(a);let edge=null;
+    for(let r=.0012;r<=budget;r+=.0012){const d=offsetDir(ctr,B,c*r,sn*r);if(!exploredJS(d)){for(const back of [.0004,0,-.0008,-.0016]){const e=offsetDir(ctr,B,c*(r+back),sn*(r+back));if(walkable(e,faceOf(e,o.f),null,1)){edge=e;break}}break}}
+    if(!edge)continue;let v=o.d.distanceTo(edge)+.35*edge.distanceTo(S.fire);
+    for(const q of S.list)if(q!==o&&q.explore&&q.st==='walk'&&q.tgt&&q.tgt.distanceTo(edge)<.008)v+=.02; // verteilen
+    if(S.badEdges.some(q=>q.d.distanceTo(edge)<.002))v+=.05;if(v<bv){bv=v;best=edge}}
+  return best}
 function blocked(d){const O=startProps&&startProps.obst;if(O)for(const q of O)if(d.distanceTo(q.d)<q.r)return true;return false}
 function walkable(d,fid,eFrom,step){if(blocked(d))return false;const s=sample(fid,d);if(s.e<1)return false;if(s.ft>.05&&Math.abs(s.rvf)<.07)return false;if(eFrom!==null&&Math.abs(s.e-eFrom)/step>SET_SLOPE)return false;return true}
 function makeSettlers(){
@@ -1467,10 +1475,9 @@ function settlerTick(dt,t){
     if(night||evening)o.order=null;
     if(o.st==='idle'&&o.tm<=0&&!night&&!evening){if(o.order)orderStep(o,S,t);else chooseAction(o,S,tod)}
     if(o.job)jobTick(o,dt,S,t);
-    if(o.st==='idle'&&o.tm<=0&&!kid){ // neues Ziel: von mehreren Kandidaten das am wenigsten erkundete, auf Land
-      const ctr=o.order&&o.order.tut==='erkunden'&&o.order.ziel||fire,rg=ctr===fire?range:.007;let best=null,bv=2;for(let k=0;k<8;k++){const an=Math.random()*6.283,r=rg*(.3+.7*Math.sqrt(Math.random())),d=offsetDir(ctr,B,Math.cos(an)*r,Math.sin(an)*r),fi=faceOf(d,o.f);
-        if(!walkable(d,fi,null,1))continue;const v=fmAt(d)+Math.random()*.2;if(v<bv){bv=v;best=d}}
-      if(best){o.tgt=best;o.st='walk';o.tm=40;o.stuck=0}else o.tm=1}
+    if(o.st==='idle'&&o.tm<=0&&!kid){ // Erkunden: zum Rand des Nebels (Fog of War), nicht kreuz und quer durchs Bekannte
+      const O=o.order,ctr=O&&O.tut==='erkunden'&&O.ziel||fire,left=Math.max(0,(.64-tod)*DAY),budget=ctr===fire?Math.min(.07,left*.00072*o.vs*.45):.012;
+      const best=frontier(o,ctr,S,budget,t);if(best){o.tgt=best;o.st='walk';o.tm=10+o.d.distanceTo(best)/.0006;o.stuck=0;o.explore=true}else o.tm=2}
     const jm=o.st==='job'&&o.job&&(o.job.ph==='gehen'||o.job.ph==='tragen'),carry=o.job&&o.job.load>0?o.job.a.tempo:1;
     if(o.st==='walk'||o.st==='home'||jm){
       const dd=o.d.distanceTo(o.tgt);
@@ -1486,8 +1493,9 @@ function settlerTick(dt,t){
         o.jcool=(o.jcool||0)-dt;if(o.jump){}else{
         for(const da of [0,.5,-.5,1,-1,1.6,-1.6,2.3,-2.3]){const hh=o.h.clone().applyAxisAngle(o.d,da),nd=o.d.clone().addScaledVector(hh,step).normalize(),fi=faceOf(nd,o.f);
           if(loose?walkable(nd,fi,null,step):walkable(nd,fi,cur,step)){o.d.copy(nd);o.f=fi;if(da)o.h.copy(hh);ok=true;break}}
-        if(ok){moving=true;o.stuck=Math.max(0,o.stuck-dt)}else{o.stuck+=dt;o.h.applyAxisAngle(o.d,2.5);if(o.st==='walk'&&o.stuck>3){o.st='idle';o.tm=.5}if(jm&&o.job.ph==='gehen'&&o.stuck>3){o.job.res.bad=t;jobRelease(o.job);o.job.ph='suchen'}}
+        if(ok){moving=true;o.stuck=Math.max(0,o.stuck-dt)}else{o.stuck+=dt;o.h.applyAxisAngle(o.d,2.5);if(o.st==='walk'&&o.stuck>3){if(o.explore)S.badEdges.push({d:o.tgt.clone(),t});o.st='idle';o.tm=.5}if(jm&&o.job.ph==='gehen'&&o.stuck>3){o.job.res.bad=t;jobRelease(o.job);o.job.ph='suchen'}}
         if(o.st==='home'&&o.stuck>40&&!exploredJS(o.d)){o.d.copy(o.tgt);o.f=faceOf(o.d,o.f)}}}}
+    if(o.st!=='walk')o.explore=false;
     if(o.st==='sit'){o.d.copy(seat);o.h.copy(fire.clone().sub(seat).normalize())}
     if(o.st==='sleep'){const b=bedOf(o,S);o.d.copy(b);o.h.copy(fire.clone().sub(b).normalize())}
     // Sichtradius aufdecken
@@ -2040,7 +2048,7 @@ function loop(){
   renderer.render(scene,camera);requestAnimationFrame(loop);
 }
 build();loop();
-window.__dbg=()=>[gS,dist,camera.position.toArray(),groundTarget()];window.__gb={get sfx(){return startFx},get rk(){return rocks},get props(){return [rocks&&rocks.geometry.instanceCount,flowers&&flowers.geometry.instanceCount,startProps&&startProps.trees.length]},get grass(){return grassInfo},get trees(){return treeInfo},get fauna(){return fauna},get settlers(){return settlers},blocked,get cam(){return camera},AU,ACTIONS,auTick,auBiomes,ftick:faunaTick,stick:settlerTick,walkable,faceOf,get tris(){return trees.map(m=>[m.geometry.index.count/3,m.geometry.instanceCount])},focus:id=>{planet.quaternion.setFromUnitVectors(faces[id].center,new THREE.Vector3(0,0,1));northUp()},eAt:(id,x,y,z)=>sample(id,new THREE.Vector3(x,y,z).normalize()).e,smp:(id,x,y,z)=>({...sample(id,new THREE.Vector3(x,y,z).normalize())}),focusV:(x,y,z)=>{planet.quaternion.setFromUnitVectors(new THREE.Vector3(x,y,z).normalize(),new THREE.Vector3(0,0,1));northUp()},q:()=>planet.quaternion.toArray().map(v=>v.toFixed(6)).join(),tileMs:()=>{const t0=performance.now();for(let i=0;i<5;i++)tileData(i,32);return (performance.now()-t0)/5},dbg:()=>{let mx=0;for(const f of faces.slice(0,300))for(const g of f.neighbors){const A=f.corners[0];for(let t=0;t<=10;t++){const d=A.clone().normalize();const e1=sample(f.id,d).e,e2=sample(g,d).e;mx=Math.max(mx,Math.abs(e1-e2))}}return [mx,kR]},get terrain(){return {on:terrainOn,tiles:tiles.size}},zoomTo,get dt(){return distTarget},get tilt(){return tiltNow*180/Math.PI},get faces(){return faces},pick,get selected(){return selected}};
+window.__dbg=()=>[gS,dist,camera.position.toArray(),groundTarget()];window.__gb={get sfx(){return startFx},get rk(){return rocks},get props(){return [rocks&&rocks.geometry.instanceCount,flowers&&flowers.geometry.instanceCount,startProps&&startProps.trees.length]},get grass(){return grassInfo},get trees(){return treeInfo},get fauna(){return fauna},get settlers(){return settlers},blocked,fmCount:()=>{let n=0;for(const v of fogMask)if(v>128)n++;return n},get cam(){return camera},AU,ACTIONS,auTick,auBiomes,ftick:faunaTick,stick:settlerTick,walkable,faceOf,get tris(){return trees.map(m=>[m.geometry.index.count/3,m.geometry.instanceCount])},focus:id=>{planet.quaternion.setFromUnitVectors(faces[id].center,new THREE.Vector3(0,0,1));northUp()},eAt:(id,x,y,z)=>sample(id,new THREE.Vector3(x,y,z).normalize()).e,smp:(id,x,y,z)=>({...sample(id,new THREE.Vector3(x,y,z).normalize())}),focusV:(x,y,z)=>{planet.quaternion.setFromUnitVectors(new THREE.Vector3(x,y,z).normalize(),new THREE.Vector3(0,0,1));northUp()},q:()=>planet.quaternion.toArray().map(v=>v.toFixed(6)).join(),tileMs:()=>{const t0=performance.now();for(let i=0;i<5;i++)tileData(i,32);return (performance.now()-t0)/5},dbg:()=>{let mx=0;for(const f of faces.slice(0,300))for(const g of f.neighbors){const A=f.corners[0];for(let t=0;t<=10;t++){const d=A.clone().normalize();const e1=sample(f.id,d).e,e2=sample(g,d).e;mx=Math.max(mx,Math.abs(e1-e2))}}return [mx,kR]},get terrain(){return {on:terrainOn,tiles:tiles.size}},zoomTo,get dt(){return distTarget},get tilt(){return tiltNow*180/Math.PI},get faces(){return faces},pick,get selected(){return selected}};
 }
 </script>
 </body>
