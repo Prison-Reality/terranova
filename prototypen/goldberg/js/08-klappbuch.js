@@ -16,6 +16,7 @@ const TUT={
   feuerholz:{t:'Feuerholz sammeln',ic:'holz',ein:'sammelt Feuerholz',mehr:'sammeln Feuerholz',wo:[['naechst','Am nächsten Baum','am nächsten Baum'],['tippen','Baum antippen','an dem Baum, den du antippst']]},
   nahrung:{t:'Nahrung sammeln',ic:'beere',ein:'sammelt',mehr:'sammeln',wo:[['beeren','Beeren','Beeren'],['obst','Obst','Obst'],['pilze','Pilze','Pilze'],['wurzeln','Wurzeln','Wurzeln'],['tippen','Fundstelle antippen','Nahrung an der Stelle, die du antippst']]},
   rohstoff:{t:'Rohstoffe sammeln',ic:'geo',ein:'sammelt',mehr:'sammeln',wo:[['stein','Steine','Steine'],['fasern','Fasern (Schilf)','Fasern']]},
+  nachlegen:{t:'Holz nachlegen',ic:'feuer',ein:'legt Holz ins Feuer',mehr:'legen Holz ins Feuer',nacht:true,wo:[['-','Ins Lagerfeuer','']]},
   kombinieren:{t:'Kombinieren',ic:'funke',ein:'kombiniert',mehr:'kombinieren',wo:[['mix','',''] ]},
   erkunden:{t:'Erkunden',ic:'erk',ein:'erkundet',mehr:'erkunden',wo:[['frei','Wo es noch unbekannt ist',', wo es noch unbekannt ist'],['tippen','Ort antippen','rund um den Ort, den du antippst']]},
   gehen:{t:'Hierhin gehen',ic:'gehen',ein:'geht',mehr:'gehen',wo:[['tippen','Ort antippen','zu dem Ort, den du antippst']]},
@@ -34,7 +35,7 @@ function kbRender(){if(!settlers)return;const T=TUT[KB.tut];if(!T.wo.some(w=>w[0
   $('kbTut').innerHTML=Object.entries(TUT).map(([k,v])=>btn('tut',k,`${IC[v.ic]}<span>${v.t}</span>`,KB.tut===k)).join('');
   if(KB.tut==='kombinieren'){const cnt=k=>KB.mix.filter(x=>x===k).length;$('kbWo').innerHTML=MIXABLE.filter(k=>invN(k)>0).map(k=>btn('mix',k,`<span>${ITEM[k]}<small>${invN(k)} da${cnt(k)?' · gewählt '+cnt(k):''}</small></span>`,cnt(k)>0)).join('')+(KB.mix.length?btn('mixclr','-','<span>✕ Auswahl leeren</span>',false):'')||'<span class="kb-none">Noch nichts zum Kombinieren auf Lager</span>'}
   else $('kbWo').innerHTML=T.wo.map(([k,t])=>btn('wo',k,`<span>${t}</span>`,KB.wo===k)).join('');
-  const alle=KB.wer==='alle',w=T.wo.find(x=>x[0]===KB.wo),night=kbNight();
+  const alle=KB.wer==='alle',w=T.wo.find(x=>x[0]===KB.wo),night=kbNight()&&!T.nacht;
   const mixT=KB.tut==='kombinieren',wer=alle?kbAd()[0].name:KB.wer;
   $('kbSatz').textContent=night?'✗ Es wird dunkel: alle gehen ans Feuer. Aufträge erst wieder am Morgen.':mixT?(KB.mix.length?'„'+wer+' kombiniert '+KB.mix.map(k=>ITEM[k]).join(' + ')+'.“':'Wähle zwei oder drei Dinge aus der Ablage oder dem Vorrat.'):'„'+(alle?'Alle':KB.wer)+' '+(alle?T.mehr:T.ein)+(w[2]?(w[2][0]===','?'':' ')+w[2]:'')+'.“';
   const mixOk=!mixT||KB.mix.length>=2;$('kbOk').disabled=night||!mixOk;$('kbOk').textContent=night?'✗ Nicht möglich':!mixOk?'Zwei oder drei Dinge wählen':KB.wo==='tippen'?'✓ Weiter: Ziel antippen':'✓ Auftrag erteilen'}
@@ -47,11 +48,12 @@ function kbHint(t){$('kbHintT').textContent=t;$('kbHint').hidden=false;$('kb').h
 $('kb').addEventListener('click',e=>{const b=e.target.closest('.kb-o');if(!b)return;const g=b.dataset.g,v=b.dataset.v;
   if(g==='mix'){if(KB.mix.length<3&&KB.mix.filter(x=>x===v).length<invN(v))KB.mix.push(v);kbRender();if(AU.ctx)SFX.knap(.3,0,AU.ctx.currentTime);return}if(g==='mixclr'){KB.mix=[];kbRender();return}if(g==='tut')KB.mix=[];KB[g]=v;if(b.dataset.g==='wer'){const o=settlers.list.find(q=>q.name===b.dataset.v);if(o)KB.sel=o}kbRender();auSfx&&AU.ctx&&SFX.crackle(.25,0,AU.ctx.currentTime)});
 $('kbNo').onclick=kbClose;$('kbHintX').onclick=()=>{KB.wait=false;$('kbHint').hidden=true;kbOpen(null)};
-$('kbOk').onclick=()=>{if(kbNight())return;if(KB.wo==='tippen'){KB.wait=true;kbHint(KB.tut==='feuerholz'?'Tippe auf einen Baum mit Ästen am Boden':KB.tut==='nahrung'?'Tippe auf einen Beerenbusch, einen Obstbaum, Pilze oder eine Pflanze mit weißer Dolde (Wurzel)':'Tippe auf den Ort, wohin '+(KB.wer==='alle'?'alle gehen sollen':KB.wer+' gehen soll'))}else{kbGive(null,null);kbClose()}};
+$('kbOk').onclick=()=>{if(kbNight()&&!TUT[KB.tut].nacht)return;if(KB.wo==='tippen'){KB.wait=true;kbHint(KB.tut==='feuerholz'?'Tippe auf einen Baum mit Ästen am Boden':KB.tut==='nahrung'?'Tippe auf einen Beerenbusch, einen Obstbaum, Pilze oder eine Pflanze mit weißer Dolde (Wurzel)':'Tippe auf den Ort, wohin '+(KB.wer==='alle'?'alle gehen sollen':KB.wer+' gehen soll'))}else{kbGive(null,null);kbClose()}};
 for(const id of ['kb','kbHint'])for(const ev of ['pointerdown','touchend','wheel'])$(id).addEventListener(ev,e=>e.stopPropagation(),{passive:true});
 // Befehl an die Siedler übergeben. Wer Holz trägt, bringt es erst zum Stapel (Entwurf Kap. 8)
 function kbGive(ziel,tree){const S=settlers;for(const o of kbWho()){
   if(KB.tut==='auto'){o.order=null;continue}
+  if(KB.tut==='nachlegen'){if(S.wood<1){evt('Am Holzstapel ist kein Holz mehr','holz');continue}if(o.job&&o.job.a.id==='nachlegen')continue;if(o.job){if(o.job.load>0)jobRelease(o.job);jobEnd(o)}if(o.st==='sleep'||o.st==='sit'||o.st==='walk'||o.st==='home')o.st='idle';o.order=null;jobStart(o,'nachlegen');continue}
   if(KB.tut==='kombinieren'){if(o!==kbWho()[0])continue;if(o.job)jobEnd(o);if(o.st==='walk')o.st='idle';if(!mixStart(o,KB.mix))evt('Das ist nicht mehr alles da','frage');o.order=null;KB.mix=[];continue}
   const O={tut:KB.tut,ziel:ziel&&ziel.clone(),tree,arr:false,tries:0,typ:KB.tut==='nahrung'||KB.tut==='rohstoff'?(tree?tree.typ:KB.wo):null};
   if(o.job){if(o.job.load>0&&KB.tut!=='feuerholz'){jobRelease(o.job);if(o.job.ph!=='abliefern'){o.job.ph='tragen';o.tgt=o.job.a.lager?o.job.a.lager(S):S.pile;o.stuck=0;o.job.arrived=false}}else if(KB.tut!=='feuerholz'||tree)jobEnd(o);else{o.order=O;continue}}

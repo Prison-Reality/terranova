@@ -55,10 +55,12 @@ function nightTick(S,dt,t,tod,day,night,evening){if(!S.wolves)nightSetup(S);
   // Wache: jede Nacht ein anderer Erwachsener
   const ad=S.list.filter(q=>q.kind!=='kind');if(S.guardDay!==day){S.guardDay=day;S.guard=ad[day%ad.length];S.beds=null}
   if(night&&S.nightOf!==day){S.nightOf=day;S.danger=false;S.fireOut=false;S.beds=null}
-  if(night&&S.fuel<=0&&!S.fireOut){S.fireOut=true;S.danger=true;learn('feuer_aus');evt('Das Feuer ist aus. Wölfe kommen näher!','holz')}
+  if(night&&S.fuel<=0&&!S.fireOut){S.fireOut=true;S.danger=true;S.wolfT=12;learn('feuer_aus');evt('Das Feuer ist aus. Wölfe kommen näher!','holz')}
+  if(S.fireOut&&S.fuel>0){S.fireOut=false;evt('Das Feuer brennt wieder. Die Wölfe weichen zurück','feuer')}
+  if(night&&S.fireOut)wolfAttack(S,dt);
   // Morgen: Nachwuchs nur bei Mann und Frau, die nebeneinander geschlafen haben, und wenn alle Bedürfnisse erfüllt waren (Feuer brannte, keine Gefahr)
   if(S.dawnOf!==day&&!night&&S.nightOf===day-1){S.dawnOf=day;if(!S.danger&&S.list.length<12)for(const [m,w] of S.trystDone||[]){if(!w.due&&S.rnd()<.6)w.due=day+2+Math.floor(S.rnd()*2),w.dueF=m}S.trystDone=[]}
-  if(!night&&!evening)for(const w of S.list)if(w.due&&w.due<=day){spawnChild(S,w,w.dueF);w.due=0}
+  if(!night&&!evening)for(const w of S.list)if(w.due&&w.due<=day){if(S.danger){w.due=day+1;continue}spawnChild(S,w,w.dueF);w.due=0} // nach unsicherer Nacht keine Geburt
   for(const o of S.list)if(o.kind==='kind'){const age=day-o.born;o.g.scale.setScalar(.0005*(.5+.4*Math.min(1,age/6)));if(age>=6&&!night)growUp(S,o)}
   // Wölfe: nachts am Rand des Lichtkreises; ohne Feuer kommen sie nah heran; am Morgen ziehen sie ab
   const wolfT=tod>.74||tod<.03,Rl=lightR(S),Rw=wolfT?(S.fl>.05?Math.max(.0019,Rl*1.15):.00095)+(invN('speer')?.0006:0):.014;
@@ -96,3 +98,11 @@ function dayTick(){
       nightMat.uniforms.fc.value.set(P0.x,P0.y);nightMat.uniforms.fa.value.set(PA.x-P0.x,PA.y-P0.y);nightMat.uniforms.fb.value.set(PB.x-P0.x,PB.y-P0.y);g=Math.min(1,S.fl)*(1-DAYK*.95)*nearK}}
   nightMat.uniforms.glow.value=g;nightQuad.visible=nearK>0&&(DAYK<.999||dusk>.01);
   moon.position.copy(SUN_W).multiplyScalar(-3.4).add(new THREE.Vector3(0,.9,0));SHU.shOn.value*=1}
+
+// Ohne Feuer greifen Wölfe an: rauben Vorrat oder beißen jemanden; die Wache mit Speer vertreibt sie; Angst steigt bei allen
+function wolfAttack(S,dt){S.wolfT=(S.wolfT==null?12:S.wolfT)-dt*NIGHT_FF;if(S.wolfT>0)return;S.wolfT=18+Math.random()*16;
+  const w=S.wolves[Math.floor(Math.random()*S.wolves.length)];if(w)w.r=.0005;for(const q of S.list)q.angst=Math.min(100,(q.angst||0)+25);learn('wolf_angriff');
+  const G=S.guard,food=FOODK.filter(k=>S.food[k]>0);
+  if(G&&invN('speer')>0&&Math.random()<.7){evt(G.name+' vertreibt einen Wolf mit dem Speer','tier');auSfx('howl',S.fire);return}
+  if(food.length&&Math.random()<.55){const k=food.sort((a,b)=>S.food[b]-S.food[a])[0],n=Math.min(S.food[k],2+Math.floor(Math.random()*3));invAdd(k,-n);evt('Ein Wolf hat '+n+' '+FOOD[k].t+' aus dem Vorrat geraubt','tier');auSfx('howl',S.foodSpot||S.fire);return}
+  const V=S.list.filter(q=>q.kind!=='kind'||Math.random()<.3);const o=V[Math.floor(Math.random()*V.length)];if(!o)return;hurt(o,28,'biss');if(o.st==='sleep')o.st='idle';evt('Ein Wolf hat '+o.name+' gebissen!','kreuz');auSfx('howl',o.d)}
