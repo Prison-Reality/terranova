@@ -330,7 +330,7 @@ float fbm3(vec3 p){return .55*vnoise(p)+.3*vnoise(p*2.03+7.1)+.15*vnoise(p*4.11+
 `;
 // ---------- Schatten: Sonnen-Shadowmap um den sichtbaren Ausschnitt (nur Nahansicht) ----------
 const SH_N=2048,SH_ALT=.3;
-const SHU={shMap:{value:null},shMat:{value:new THREE.Matrix4()},shOn:{value:0},shTx:{value:1/SH_N},shB:{value:.002},shO:{value:.0001},shSun:{value:SUN_W},fogP:{value:Array.from({length:64},()=>new THREE.Vector4(0,0,0,0))},fogN:{value:0},fogAll:{value:0}};
+const SHU={shMap:{value:null},shMat:{value:new THREE.Matrix4()},shOn:{value:0},shTx:{value:1/SH_N},shB:{value:.002},shO:{value:.0001},shSun:{value:SUN_W},fogP:{value:Array.from({length:64},()=>new THREE.Vector4(0,0,0,0))},fogN:{value:0},fogAll:{value:0},fogTex:{value:null},fogC:{value:new THREE.Vector3()},fogU:{value:new THREE.Vector3(1,0,0)},fogV:{value:new THREE.Vector3(0,1,0)},fogS:{value:0}};
 const SH_GLSL=`#include <packing>
     uniform sampler2D shMap;uniform mat4 shMat;uniform float shOn,shTx,shB,shO;uniform vec3 shSun;
     float shadowAt(vec3 w,vec3 n){if(shOn<=0.0)return 1.0;vec4 c=shMat*vec4(w+n*shO,1.0);vec3 p=c.xyz*.5+.5;
@@ -338,9 +338,10 @@ const SH_GLSL=`#include <packing>
       for(int i=-1;i<=1;i++)for(int j=-1;j<=1;j++)s+=step(p.z-shB,unpackRGBAToDepth(texture2D(shMap,p.xy+vec2(float(i),float(j))*shTx)));
       return mix(1.0,s/9.0,shOn*smoothstep(0.0,.08,e));}
     // Fog of War: aufgedeckt nur im Radius um besuchte Orte (xyz = Richtung, w = Radius), unabhängig von Facetten
-    uniform vec4 fogP[64];uniform float fogN,fogAll;
+    uniform vec4 fogP[64];uniform float fogN,fogAll,fogS;uniform sampler2D fogTex;uniform vec3 fogC,fogU,fogV;
     float exploredAt(vec3 d){if(fogAll>.5)return 1.0;float e=0.0;
       for(int i=0;i<64;i++){if(float(i)>=fogN)break;vec4 p=fogP[i];e=max(e,1.0-smoothstep(p.w*.7,p.w*1.15,length(d-p.xyz)));}
+      if(fogS>0.0){vec3 q=d-fogC;vec2 uv=vec2(dot(q,fogU),dot(q,fogV))/(2.0*fogS)+.5;if(uv.x>0.0&&uv.x<1.0&&uv.y>0.0&&uv.y<1.0)e=max(e,texture2D(fogTex,uv).r);} // Wege der Siedler
       return e;}`;
 const tMatS=new THREE.ShaderMaterial({
   uniforms:{sunL:{value:new THREE.Vector3()},camL:{value:new THREE.Vector3()},haze:{value:new THREE.Color('#9fb6d0')},time:{value:0},tCen:{value:new THREE.Vector3(9,9,9)},tR:{value:.016},tGrow:{value:0},...SHU},
@@ -1155,7 +1156,7 @@ function ensureProps(){
   // Blumen in Flecken
   for(let pch=0;pch<48;pch++){const [cx,cy]=disc(R0),col=Math.floor(rnd()*4),n=40+Math.floor(rnd()*60);
     for(let i=0;i<n;i++){const P=place(cx+(rnd()-.5)*.0011,cy+(rnd()-.5)*.0011,3);if(!P)continue;fl.push({d:P.d,e:P.s.e,m:[rnd()*6.283,G_H*(.7+.5*rnd()),col+.5,rnd()]})}}
-  startProps={trees};
+  startProps={trees,occ:[...trees.map(o=>o.d),...rk.map(o=>o.d),...fl.map(o=>o.d)]};
   const mk=(list,geo,mat,lift)=>{const P=[],M=[];for(const o of list){const q=o.d.clone().multiplyScalar(scaleOf(Math.max(0,o.e))+lift);P.push(q.x,q.y,q.z);M.push(...o.m)}
     geo.setAttribute('iPos',new THREE.InstancedBufferAttribute(new Float32Array(P),3));geo.setAttribute('iP',new THREE.InstancedBufferAttribute(new Float32Array(M),4));geo.instanceCount=list.length;
     const m=new THREE.Mesh(geo,mat);m.frustumCulled=false;planet.add(m);return m};
@@ -1237,7 +1238,7 @@ function makeFauna(){
     list.push({type:'bird',g,wings:[w1,w2],a:i/9*6.283+rnd()*.3,off:rnd()*6,rr:.8+.35*rnd(),hh:.0007+.0003*rnd()})}
   return {G,list,herd,flock};
 }
-function exploredJS(d){if(SHU.fogAll.value>.5)return true;for(const v of visited)if(d.distanceTo(v.d)<v.r*.95)return true;return false}
+function exploredJS(d){if(SHU.fogAll.value>.5)return true;if(settlers&&fmAt(d)>.5)return true;for(const v of visited)if(d.distanceTo(v.d)<v.r*.95)return true;return false}
 function placeAnimal(o,d,h,lift){const s=sample(nearFace(d),d);const r=scaleOf(Math.max(0,s.e))+(lift||0);FA_UP.copy(d);
   h.addScaledVector(FA_UP,-h.dot(FA_UP)).normalize();FA_R.crossVectors(FA_UP,h);FA_M.makeBasis(FA_R,FA_UP,h);o.g.quaternion.setFromRotationMatrix(FA_M);o.g.position.copy(d).multiplyScalar(r);return s}
 function stepOn(d,h,dist){d.addScaledVector(h,dist).normalize()}
@@ -1266,6 +1267,74 @@ function faunaTick(dt,t){
       const h=d2.sub(d).normalize();placeAnimal(o,d,h,o.hh+Math.sin(t*.7+o.off)*.0001);o.g.rotateZ(-.35);const f=Math.sin(t*9+o.off*3)*.6;o.wings[0].rotation.z=f;o.wings[1].rotation.z=f;o.g.visible=exploredJS(d)}
   }
 }
+// ---------- Siedler: Lagerfeuer am Startpunkt, 5 Siedler erkunden tagsüber, abends zurück ans Feuer; ihre Wege decken den Fog of War auf ----------
+var FM_N=1024,FM_S=.06,fogMask=new Uint8Array(FM_N*FM_N),fogTex=new THREE.DataTexture(fogMask,FM_N,FM_N,THREE.LuminanceFormat);
+fogTex.magFilter=fogTex.minFilter=THREE.LinearFilter;SHU.fogTex.value=fogTex;
+var DAY=240,SET_R=.0042,SET_SLOPE=45000,settlers=null,trail=[],fmDirty=0,fmLast=0,mdDirty=false,mdLast=0;
+function fmUV(d){const q=d.clone().sub(SHU.fogC.value);return [q.dot(SHU.fogU.value)/(2*FM_S)+.5,q.dot(SHU.fogV.value)/(2*FM_S)+.5]}
+function fmAt(d){const [u,v]=fmUV(d);if(u<=0||u>=1||v<=0||v>=1)return 0;return fogMask[Math.floor(v*FM_N)*FM_N+Math.floor(u*FM_N)]/255}
+function fmPaint(d,r){const [u,v]=fmUV(d),cx=u*FM_N,cy=v*FM_N,R=r*1.15/(2*FM_S)*FM_N,r0=r*.7/(2*FM_S)*FM_N;
+  for(let y=Math.max(0,Math.floor(cy-R));y<=Math.min(FM_N-1,Math.ceil(cy+R));y++)for(let x=Math.max(0,Math.floor(cx-R));x<=Math.min(FM_N-1,Math.ceil(cx+R));x++){
+    const q=Math.hypot(x+.5-cx,y+.5-cy);if(q>=R)continue;const t=Math.min(1,Math.max(0,(q-r0)/(R-r0))),val=Math.round(255*(1-t*t*(3-2*t)));const i=y*FM_N+x;if(val>fogMask[i])fogMask[i]=val}
+  fmDirty=1;if(!trail.some(p=>p.d.distanceTo(d)<r*.8)){trail.push({d:d.clone(),r});mdDirty=true}}
+function fmReset(c,B){fogMask.fill(0);fogTex.needsUpdate=true;trail=[];SHU.fogC.value.copy(c);SHU.fogU.value.copy(B[0]);SHU.fogV.value.copy(B[1]);SHU.fogS.value=FM_S}
+function faceOf(d,hint){let f=hint,best=faces[f].center.dot(d);for(let it=0;it<20;it++){let nf=f;for(const j of faces[f].neighbors){const v=faces[j].center.dot(d);if(v>best){best=v;nf=j}}if(nf===f)break;f=nf}return f}
+function walkable(d,fid,eFrom,step){const s=sample(fid,d);if(s.e<1)return false;if(s.ft>.05&&Math.abs(s.rvf)<.07)return false;if(eFrom!==null&&Math.abs(s.e-eFrom)/step>SET_SLOPE)return false;return true}
+function makeSettlers(){
+  const F=startFx,B=F.B;fmReset(F.c,B);let h=(seed*69069+startFace*31337)>>>0;const rnd=()=>(h=Math.imul(h^h>>>15,2246822507)>>>0,h/4294967296);
+  // Feuerplatz: nahe der Startmitte, trocken und flach
+  let fire=F.c.clone(),ff=startFace;for(let k=0;k<120;k++){const a=rnd()*6.283,r=.0006+k*.0001,d=offsetDir(F.c,B,Math.cos(a)*r,Math.sin(a)*r),fi=faceOf(d,startFace);
+    if(walkable(d,fi,null,1)&&d.distanceTo(F.pond)>F.pr*2.5&&Math.abs(streamDist(d))>.0012&&!startProps.occ.some(q=>q.distanceTo(d)<.0011)){fire=d;ff=fi;break}}
+  const G=new THREE.Group();planet.add(G);
+  const S=.0005,mk=(geo,p,mat)=>{const m=new THREE.Mesh(geo,mat||animMat);m.frustumCulled=false;p.add(m);return m};
+  // Lagerfeuer: Steinring, gekreuzte Scheite, Flammen
+  const fg=new THREE.Group();G.add(fg);const ring=[];for(let i=0;i<9;i++){const a=i/9*6.283;ring.push([.2,.14,.22,Math.cos(a)*.48,.05,Math.sin(a)*.48,i%2?'#77746e':'#8d8a82'])}
+  mk(partsGeo([...ring,[.12,.12,.8,0,.08,0,'#4a3220'],[.8,.12,.12,0,.12,0,'#553a24'],[.6,.1,.1,0,.16,.05,'#3e2a1a',.0]]),fg);
+  const flameMat=new THREE.ShaderMaterial({transparent:true,depthWrite:false,blending:THREE.AdditiveBlending,uniforms:{time:tMatS.uniforms.time},
+    vertexShader:`uniform float time;varying float vY;void main(){vY=position.y;vec3 p=position;float f=sin(time*11.0+position.x*20.0)*.06+sin(time*17.0+position.z*13.0)*.04;p.x+=f*p.y;p.y*=1.0+.15*sin(time*9.0+position.z*7.0);gl_Position=projectionMatrix*modelViewMatrix*vec4(p,1.0);}`,
+    fragmentShader:`varying float vY;void main(){gl_FragColor=vec4(mix(vec3(1.0,.75,.25),vec3(.9,.25,.05),clamp(vY/.9,0.0,1.0))*1.2,1.0);}`});
+  for(const [x,z,r,hh] of [[0,0,.22,.85],[.1,.06,.14,.6],[-.09,-.05,.13,.55]]){const c=new THREE.ConeGeometry(r,hh,7,1,true);c.translate(x,hh/2+.12,z);mk(c,fg,flameMat)}
+  const fireO={g:fg};fg.scale.setScalar(S*1.5);placeAnimal(fireO,fire,B[0].clone(),0);
+  const skin='#c89a76',tun=['#8a5a3a','#6e7a4a','#7a4a4a','#5a6070','#9a7a4a'];
+  const list=[];
+  for(let i=0;i<5;i++){const g=new THREE.Group();G.add(g);const body=new THREE.Group();body.position.y=.95;g.add(body);
+    mk(partsGeo([[.4,.62,.26,0,.3,0,tun[i]],[.42,.18,.28,0,.02,0,'#5a4430'],[.24,.28,.24,0,.78,.02,skin],[.26,.12,.26,0,.9,-.02,i%2?'#3a2a1c':'#6a5030']]),body);
+    const limbs=[];for(const [x,y,len,col,w] of [[.11,0,.95,'#5a4430',.14],[-.11,0,.95,'#5a4430',.14],[.26,.55,.62,skin,.11],[-.26,.55,.62,skin,.11]]){const p=new THREE.Group();p.position.set(x,y,0);body.add(p);mk(partsGeo([[w,len,w,0,-len/2,0,col]]),p);limbs.push(p)}
+    g.scale.setScalar(S*(.92+.12*rnd()));const a=i/5*6.283;
+    list.push({g,body,limbs,d:offsetDir(fire,B,Math.cos(a)*.0006,Math.sin(a)*.0006),h:B[0].clone(),f:ff,st:'idle',tm:1+i*.8,tgt:null,stuck:0,ph:rnd()*6,seat:a,last:null})}
+  return {G,fire,ff,fg,list,t0:performance.now()/1000,day:0};
+}
+function settlerTick(dt,t){
+  if(!settlers){if(startProps&&startFx)settlers=makeSettlers();else return}
+  const a=dist-1,vis=a<.03&&view==='biome';settlers.G.visible=vis;const F=startFx,B=F.B,fire=settlers.fire;
+  const tod=((t-settlers.t0)/DAY+.08)%1,day=Math.floor((t-settlers.t0)/DAY+.08),night=tod>.8,evening=tod>.68&&!night;
+  const range=Math.min(.05,.012+.007*day);
+  for(const o of settlers.list){o.tm-=dt;let moving=false;
+    const seat=offsetDir(fire,B,Math.cos(o.seat)*.00075,Math.sin(o.seat)*.00075);
+    if(night||evening){if(o.st!=='home'&&o.st!=='sit'){o.st='home';o.stuck=0}o.tgt=seat}
+    else if(o.st==='home'||o.st==='sit'){o.st='idle';o.tm=Math.random()*3}
+    if(o.st==='idle'&&o.tm<=0){ // neues Ziel: von mehreren Kandidaten das am wenigsten erkundete, auf Land
+      let best=null,bv=2;for(let k=0;k<8;k++){const an=Math.random()*6.283,r=range*(.3+.7*Math.sqrt(Math.random())),d=offsetDir(fire,B,Math.cos(an)*r,Math.sin(an)*r),fi=faceOf(d,o.f);
+        if(!walkable(d,fi,null,1))continue;const v=fmAt(d)+Math.random()*.2;if(v<bv){bv=v;best=d}}
+      if(best){o.tgt=best;o.st='walk';o.tm=40;o.stuck=0}else o.tm=1}
+    if(o.st==='walk'||o.st==='home'){
+      const dd=o.d.distanceTo(o.tgt);
+      if(dd<.0003||o.st==='walk'&&o.tm<=0){if(o.st==='home'){o.st='sit'}else{o.st='idle';o.tm=2+Math.random()*5}}
+      else{turnTo(o,o.tgt,Math.min(1,dt*3));const step=(night?.00042:.00028)*dt,cur=sample(o.f,o.d).e,loose=o.st==='home'&&o.stuck>6;let ok=false;
+        for(const da of [0,.5,-.5,1,-1,1.6,-1.6,2.3,-2.3]){const hh=o.h.clone().applyAxisAngle(o.d,da),nd=o.d.clone().addScaledVector(hh,step).normalize(),fi=faceOf(nd,o.f);
+          if(loose?walkable(nd,fi,null,step):walkable(nd,fi,cur,step)){o.d.copy(nd);o.f=fi;if(da)o.h.copy(hh);ok=true;break}}
+        if(ok){moving=true;o.stuck=Math.max(0,o.stuck-dt)}else{o.stuck+=dt;o.h.applyAxisAngle(o.d,2.5);if(o.st==='walk'&&o.stuck>3){o.st='idle';o.tm=.5}}
+        if(o.st==='home'&&o.stuck>15){o.d.copy(o.tgt);o.f=faceOf(o.d,o.f)}}}
+    if(o.st==='sit'){o.d.copy(seat);o.h.copy(fire.clone().sub(seat).normalize())}
+    // Sichtradius aufdecken
+    if(!o.last||o.last.distanceTo(o.d)>SET_R*.2){fmPaint(o.d,SET_R);o.last=o.d.clone()}
+    o.ph+=dt*(moving?(night?11:8):0);const sw=moving?Math.sin(o.ph)*.6:0,sit=o.st==='sit';
+    o.limbs[0].rotation.x=sit?-1.4:sw;o.limbs[1].rotation.x=sit?-1.4:-sw;o.limbs[2].rotation.x=sit?-.6:-sw*.8;o.limbs[3].rotation.x=sit?-.6:sw*.8;
+    o.body.position.y=sit?.5:.95+(moving?Math.abs(Math.sin(o.ph))*.04:0);
+    placeAnimal(o,o.d,o.h,0)}
+  if(fmDirty&&t-fmLast>.25){fogTex.needsUpdate=true;fmDirty=0;fmLast=t}
+  if(mdDirty&&t-mdLast>2){mdDirty=false;mdLast=t;updateMaxD()}
+}
 // ---------- Fog of War: erkundete Facetten, Nebelkarte, Zoomgrenze ----------
 let visited=[],startFace=-1,maxD=8;const FOG_MAX=64,FOG_START_R=.016;
 function pickStart(){ // gemäßigtes Land, ringsum Land, bevorzugt Grasland/Wald/Steppe
@@ -1281,7 +1350,7 @@ function updateMaxD(){
   const q0=planet.quaternion.clone(),d0=dist,g0=gS,c=new THREE.Vector3(),P=[],w=new THREE.Vector3();
   if(SHU.fogAll.value>.5){maxD=8;return}
   const t0=new THREE.Vector3(),t1=new THREE.Vector3();
-  for(const v of visited){c.add(v.d);t0.crossVectors(Math.abs(v.d.y)>.9?X_AX:Y_AX,v.d).normalize();t1.crossVectors(v.d,t0);
+  for(const v of visited.concat(trail||[])){c.add(v.d);t0.crossVectors(Math.abs(v.d.y)>.9?X_AX:Y_AX,v.d).normalize();t1.crossVectors(v.d,t0);
     for(let k=0;k<16;k++){const a=k/16*Math.PI*2;P.push(v.d.clone().addScaledVector(t0,Math.cos(a)*v.r*1.1).addScaledVector(t1,Math.sin(a)*v.r*1.1).normalize().multiplyScalar(1.004))}}c.normalize();
   planet.quaternion.setFromUnitVectors(c,Z_AX);northUp();planet.updateMatrixWorld(true);gS=1;
   const fits=d=>{dist=d;const t=smooth(TILT_FAR,TILT_NEAR,d);let lo=0,hi=t*TILT_MAX;if(!pose(hi,t)){for(let i=0;i<14;i++){const m=(lo+hi)/2;if(pose(m,t))lo=m;else hi=m}pose(lo,t)}
@@ -1293,7 +1362,7 @@ function updateMaxD(){
 }
 function fogInit(){
   visited=[];SHU.fogAll.value=0;startFace=pickStart();startFx=makeStartFx(startFace);
-  for(const m of [rocks,flowers])if(m){planet.remove(m);m.geometry.dispose()}rocks=flowers=startProps=null;if(fauna){planet.remove(fauna.G);fauna=null}
+  for(const m of [rocks,flowers])if(m){planet.remove(m);m.geometry.dispose()}rocks=flowers=startProps=null;if(fauna){planet.remove(fauna.G);fauna=null}if(settlers){planet.remove(settlers.G);settlers=null}trail=[];SHU.fogS.value=0;
   planet.quaternion.setFromUnitVectors(faces[startFace].center,Z_AX);northUp();
   visit(faces[startFace].center,FOG_START_R);dist=distTarget=MIN_D; // Start immer ganz nah
 }
@@ -1434,7 +1503,7 @@ function loop(){
   let lo=0,hi=t*TILT_MAX;
   if(!pose(hi,t)){lo=0;for(let i=0;i<14;i++){const m=(lo+hi)/2;if(pose(m,t))lo=m;else hi=m}pose(lo,t)}
   tiltNow=camera.userData.th;
-  terrainTick();labelTick();grassTick(Math.min(.05,(performance.now()-lastF)/1000));treeTick(performance.now()/1000);faunaTick(Math.min(.05,(performance.now()-lastF)/1000),performance.now()/1000);
+  terrainTick();labelTick();grassTick(Math.min(.05,(performance.now()-lastF)/1000));treeTick(performance.now()/1000);faunaTick(Math.min(.05,(performance.now()-lastF)/1000),performance.now()/1000);settlerTick(Math.min(.05,(performance.now()-lastF)/1000),performance.now()/1000);
   const nr=Math.max(.0004,(dist-1)*.05);if(Math.abs(camera.near-nr)>1e-5){camera.near=nr;camera.updateProjectionMatrix()}
   tMatS.uniforms.camL.value.copy(camera.position);planet.worldToLocal(tMatS.uniforms.camL.value);tMatS.uniforms.time.value=performance.now()/1000;
   atmo.material.uniforms.alt.value=cloudMat.uniforms.alt.value=dist-1;if(clouds)clouds.visible=dist-1>.3&&view==='biome';fadeTick();shadowPass();
@@ -1444,7 +1513,7 @@ function loop(){
   if(++fCount%90===0&&ftAvg>25&&pr>1){pr=Math.max(1,pr-.25);renderer.setPixelRatio(pr);resize()}
 }
 build();loop();
-window.__dbg=()=>[gS,dist,camera.position.toArray(),groundTarget()];window.__gb={get sfx(){return startFx},get rk(){return rocks},get props(){return [rocks&&rocks.geometry.instanceCount,flowers&&flowers.geometry.instanceCount,startProps&&startProps.trees.length]},get grass(){return grassInfo},get trees(){return treeInfo},get fauna(){return fauna},get tris(){return trees.map(m=>[m.geometry.index.count/3,m.geometry.instanceCount])},focus:id=>{planet.quaternion.setFromUnitVectors(faces[id].center,new THREE.Vector3(0,0,1));northUp()},eAt:(id,x,y,z)=>sample(id,new THREE.Vector3(x,y,z).normalize()).e,smp:(id,x,y,z)=>({...sample(id,new THREE.Vector3(x,y,z).normalize())}),focusV:(x,y,z)=>{planet.quaternion.setFromUnitVectors(new THREE.Vector3(x,y,z).normalize(),new THREE.Vector3(0,0,1));northUp()},q:()=>planet.quaternion.toArray().map(v=>v.toFixed(6)).join(),tileMs:()=>{const t0=performance.now();for(let i=0;i<5;i++)tileData(i,32);return (performance.now()-t0)/5},dbg:()=>{let mx=0;for(const f of faces.slice(0,300))for(const g of f.neighbors){const A=f.corners[0];for(let t=0;t<=10;t++){const d=A.clone().normalize();const e1=sample(f.id,d).e,e2=sample(g,d).e;mx=Math.max(mx,Math.abs(e1-e2))}}return [mx,kR]},get terrain(){return {on:terrainOn,tiles:tiles.size}},zoomTo,get dt(){return distTarget},get tilt(){return tiltNow*180/Math.PI},get faces(){return faces},pick,get selected(){return selected}};
+window.__dbg=()=>[gS,dist,camera.position.toArray(),groundTarget()];window.__gb={get sfx(){return startFx},get rk(){return rocks},get props(){return [rocks&&rocks.geometry.instanceCount,flowers&&flowers.geometry.instanceCount,startProps&&startProps.trees.length]},get grass(){return grassInfo},get trees(){return treeInfo},get fauna(){return fauna},get settlers(){return settlers},stick:settlerTick,walkable,faceOf,get tris(){return trees.map(m=>[m.geometry.index.count/3,m.geometry.instanceCount])},focus:id=>{planet.quaternion.setFromUnitVectors(faces[id].center,new THREE.Vector3(0,0,1));northUp()},eAt:(id,x,y,z)=>sample(id,new THREE.Vector3(x,y,z).normalize()).e,smp:(id,x,y,z)=>({...sample(id,new THREE.Vector3(x,y,z).normalize())}),focusV:(x,y,z)=>{planet.quaternion.setFromUnitVectors(new THREE.Vector3(x,y,z).normalize(),new THREE.Vector3(0,0,1));northUp()},q:()=>planet.quaternion.toArray().map(v=>v.toFixed(6)).join(),tileMs:()=>{const t0=performance.now();for(let i=0;i<5;i++)tileData(i,32);return (performance.now()-t0)/5},dbg:()=>{let mx=0;for(const f of faces.slice(0,300))for(const g of f.neighbors){const A=f.corners[0];for(let t=0;t<=10;t++){const d=A.clone().normalize();const e1=sample(f.id,d).e,e2=sample(g,d).e;mx=Math.max(mx,Math.abs(e1-e2))}}return [mx,kR]},get terrain(){return {on:terrainOn,tiles:tiles.size}},zoomTo,get dt(){return distTarget},get tilt(){return tiltNow*180/Math.PI},get faces(){return faces},pick,get selected(){return selected}};
 }
 </script>
 </body>
