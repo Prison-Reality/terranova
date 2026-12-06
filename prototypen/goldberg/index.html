@@ -358,17 +358,23 @@ const tMatS=new THREE.ShaderMaterial({
       if(gw>0.0){float aaS=1.0-smoothstep(.15,.4,fp*9000.0);sas=vnoise(vec3(vP.x*9000.0,vP.y*1500.0,vP.z*9000.0)+fbm3(vP*700.0)*2.0)*aaS;
         float aaV=1.0-smoothstep(.12,.35,fp*7000.0*.159);
         cvs=(1.0-smoothstep(.0,.12,abs(sin(dot(vP,vec3(.32,.81,.49))*7000.0+fbm3(vP*500.0)*9.0))))*smoothstep(.03,.09,slope+m2*.02)*smoothstep(-.1,.3,m1)*smoothstep(.05,.35,vnoise(vP*16000.0))*aaV;}
-      float bw=(1.0-smoothstep(12.0,45.0,eP+m2*14.0+m1*8.0))*land;
+      // Mangroven: Kronendach reicht bis ins Flachwasser, dazwischen Priele und Schlick
+      float maw=smoothstep(.2,.6,vX.z),mcov=0.0;vec2 mcr=vec2(1.0,0.0);float aaM=1.0-smoothstep(.2,.45,fp*3200.0);
+      if(maw>0.0){float crk=1.0-smoothstep(.015,.045,abs(fbm3(vP*1100.0)+.35*fbm3(vP*3100.0)));
+        mcr=vor2(vP*3200.0+fbm3(vP*900.0)*.5);
+        mcov=maw*(1.0-crk)*smoothstep(-5.0,-2.0,eP)*smoothstep(.2,.55,fbm3(vP*600.0)+.75)*(1.0-tIn)*mix(1.0,1.0-smoothstep(.52,.66,mcr.x),aaM);}
+      vec3 mcol=mix(vec3(.12,.27,.13),vec3(.22,.38,.15),fract(mcr.y*6.1))*mix(1.0,.55+.6*(1.0-mcr.x),aaM)*(.9+.15*m3);
+      float bw=(1.0-smoothstep(12.0,45.0,eP+m2*14.0+m1*8.0))*land*(1.0-maw);
       // Dünen (Shader): asymmetrisch, Kämme gewellt
       if(vB.z>.01&&farD>0.0){float wp=fbm3(vP*140.0)*9.0+fbm3(vP*600.0)*2.2;
         du=(duneP(dot(vP,vec3(.83,.18,.53))*1496.0+wp)*.8+duneP(dot(vP,vec3(-.3,.9,.3))*1047.0+wp*1.3)*.2)*(.6+.4*fbm3(vP*45.0));}
-      if(land>0.0&&(near>0.0||du>0.0||cano>0.0||gw>0.0||smw>0.0)){
+      if(land>0.0&&(near>0.0||du>0.0||cano>0.0||gw>0.0||smw>0.0||mcov>0.0)){
         float rip=0.0;if(vB.z>.01||bw>.01){float rp=dot(vP,vec3(.83,.18,.53))*52000.0+fbm3(vP*2600.0)*6.0;rip=(sin(rp)*.5+sin(rp*2.1+1.3)*.2)*(1.0-smoothstep(.12,.35,fp*52000.0*.159));}
         float aaN=1.0-smoothstep(.12,.35,fp*30000.0*.159);float sw=clamp(vB.z+bw*.6,0.0,1.0);
         float h=mix(relief(vP),rip*.35+vnoise(vP*30000.0)*.15*aaN,sw)*.00005*near*(.4+.6*mats)+vB.z*du*.00028*farD+vB.w*fbm3(vP*2400.0)*.00007*near
           +vTu*(vnoise(vP*16000.0)*aaN*.6-poly*.8)*.00002*near
           +cano*mix(1.0-cr.x*cr.x,tcone*1.3,tg)*aaC*.00012*(1.0+.6*rf*fract(cr.y*3.7))*farD+cano*vnoise(vP*11000.0)*.000015*near
-          +gw*(sas*.35-cvs*1.2)*.00002*near+smw*(1.0-pool)*(vnoise(vP*14000.0)*.5+vnoise(vP*40000.0)*.3)*aaN*.000015*near;
+          +gw*(sas*.35-cvs*1.2)*.00002*near+smw*(1.0-pool)*(vnoise(vP*14000.0)*.5+vnoise(vP*40000.0)*.3)*aaN*.000015*near+mcov*(1.0-mcr.x*mcr.x)*aaM*.0001*farD;
         vec3 dpx=dFdx(vP),dpy=dFdy(vP),R1=cross(dpy,N),R2=cross(N,dpx);float det=dot(dpx,R1);
         vec3 grad=sign(det)*(dFdx(h)*R1+dFdy(h)*R2);N=normalize(abs(det)*N-grad);}
       // (2) Grasland: sattes Grün, trockene Flecken, dunkle Senken, feines Rauschen
@@ -434,6 +440,8 @@ const tMatS=new THREE.ShaderMaterial({
       sw=mix(sw,vec3(.52,.48,.30),smoothstep(.3,.7,fbm3(vP*6000.0))*.4*near); // Seggenbulten
       sw=mix(sw,vec3(.20,.17,.12),smoothstep(.25,.36,vX.y)*.7); // nasser Torf am Tümpelrand
       proc=mix(proc,sw,smw);mats=max(mats,smw);
+      vec3 mud=mix(vec3(.33,.30,.24),vec3(.42,.37,.28),smoothstep(-.3,.4,m1))*(.85+.2*m3)*(1.0-.25*(1.0-smoothstep(1.0,6.0,eP)));
+      proc=mix(proc,mix(mud,mcol,mcov/max(maw,1e-3)),maw*land);mats=max(mats,maw*land);
       // (3) Hangneigung: Erde, dann Fels
       float sl=slope+.025*m2-vB.z*.12-vB.w*.6-bw*.12-fo*.16-gw*.22;
       proc=mix(proc,mix(vec3(.42,.34,.24),vec3(.55,.36,.24),vB.z),smoothstep(.05,.11,sl)*(1.0-gw));
@@ -466,7 +474,7 @@ const tMatS=new THREE.ShaderMaterial({
         float fn=fbm3(vP*3000.0+vec3(0.0,tt*.1,0.0));
         float aaB=1.0-smoothstep(.25,.6,fwE*.9/6.2832);
         float band=smoothstep(.55,.95,sin(depth*.5+tt*1.6+fn*4.0))*(1.0-smoothstep(3.0,16.0,depth))*aaB;
-        float foam=max(1.0-smoothstep(.0,1.2+1.0*fn,depth),band*smoothstep(-.3,.3,fn+.1))*(.5+.5*wn);
+        float foam=max(1.0-smoothstep(.0,1.2+1.0*fn,depth),band*smoothstep(-.3,.3,fn+.1))*(.5+.5*wn)*(1.0-maw);
         wc=mix(wc,vec3(.93,.95,.96)*(.75+.25*max(dot(up,sunL),0.0)),foam*.85);
         // Meereis: Schollen mit Rinnen dazwischen, Bedeckung nach Gletscher-Anteil
         float si=smoothstep(.15,.6,vFt.w);
@@ -475,6 +483,9 @@ const tMatS=new THREE.ShaderMaterial({
           vec3 icn=mix(vec3(.82,.87,.93),vec3(.93,.95,.98),fract(fc.y*9.0))*(.94+.08*vnoise(vP*12000.0));
           icn*=(mix(vec3(.30,.33,.38),vec3(.50,.55,.62),.8)+max(dot(up,sunL),0.0)*vec3(1.0,.96,.9)*.75);
           wc=mix(wc,icn,flo*si);}
+        // Mangroven im Wasser: Brackwasser bräunlich-grün, Kronen über dem Flachwasser
+        if(maw>0.0){wc=mix(wc,vec3(.20,.24,.15)*(.6+.5*max(dot(up,sunL),0.0))+vec3(.4,.5,.6)*F*.5,maw*.7*(1.0-smoothstep(3.0,20.0,depth)));
+          wc=mix(wc,mcol*(mix(vec3(.22,.20,.18),vec3(.42,.47,.56),.9)+max(dot(up,sunL),0.0)*vec3(1.0,.95,.85)*.95),mcov);}
         col=mix(wc,col,land);
       }
       // (6) Dunst mit Entfernung
@@ -512,18 +523,18 @@ function duneProfile(ph){const s=ph/(2*Math.PI)-Math.floor(ph/(2*Math.PI));const
 function dune(d){const warp=nD(d,3,140)*9+nD(d,2,600)*2.2;
   const a=duneProfile(d.dot(DUNE_W)*DUNE_K+warp),b=duneProfile(d.dot(DUNE_W2)*DUNE_K*.7+warp*1.3);
   const mask=Math.min(1,Math.max(0,nD(d,2,45)*1.6+.75));return DUNE_M*(a*.75+b*.25*(1-mask*.5))*mask-DUNE_M*.3}
-const S={e:0,t:0,r:0,g:0,b:0,v:0,gw:0,sw:0,dw:0,mw:0,tw:0,fw:0,rn:0,tg:0,sv:0,gl:0,sm:0,pf:0};
+const S={e:0,t:0,r:0,g:0,b:0,v:0,gw:0,sw:0,dw:0,mw:0,tw:0,fw:0,rn:0,tg:0,sv:0,gl:0,sm:0,pf:0,ma:0};
 function sample(fid,d){
-  let ws=0,e=0,t=0,r=0,g=0,b=0,gw=0,sw=0,dw=0,mw=0,rw=0,tw=0,fw=0,rn=0,tg=0,sv=0,gl=0,sm=0;
+  let ws=0,e=0,t=0,r=0,g=0,b=0,gw=0,sw=0,dw=0,mw=0,rw=0,tw=0,fw=0,rn=0,tg=0,sv=0,gl=0,sm=0,ma=0;
   for(const j of cand[fid]){const c=faces[j].center,dx=d.x-c.x,dy=d.y-c.y,dz=d.z-c.z,w=W(Math.sqrt(dx*dx+dy*dy+dz*dz)/kR);
-    if(w<=0)continue;ws+=w;const f=faces[j];if(f.biome==='grass')gw+=w;else if(f.biome==='steppe')sw+=w;else if(f.biome==='desert')dw+=w;else if(f.biome==='tundra')tw+=w;else if(f.biome==='forest')fw+=w;else if(f.biome==='rain'){fw+=w;rn+=w}else if(f.biome==='taiga'){fw+=w;tg+=w}else if(f.biome==='savanna'){sw+=w;sv+=w}else if(f.biome==='swamp')sm+=w;if(f.biome==='mount'||f.biome==='volcanic'){mw+=w;rw+=w}else if(f.biome==='plateau'){mw+=w;rw+=w*.35}else if(f.biome==='glacier'&&!f.water)rw+=w*.6;if(f.biome==='glacier')gl+=w;e+=w*f.elev;t+=w*f.temp;r+=w*fc[j][0];g+=w*fc[j][1];b+=w*fc[j][2]}
+    if(w<=0)continue;ws+=w;const f=faces[j];if(f.biome==='grass')gw+=w;else if(f.biome==='steppe')sw+=w;else if(f.biome==='desert')dw+=w;else if(f.biome==='tundra')tw+=w;else if(f.biome==='forest')fw+=w;else if(f.biome==='rain'){fw+=w;rn+=w}else if(f.biome==='taiga'){fw+=w;tg+=w}else if(f.biome==='savanna'){sw+=w;sv+=w}else if(f.biome==='swamp')sm+=w;else if(f.biome==='mangrove')ma+=w;if(f.biome==='mount'||f.biome==='volcanic'){mw+=w;rw+=w}else if(f.biome==='plateau'){mw+=w;rw+=w*.35}else if(f.biome==='glacier'&&!f.water)rw+=w*.6;if(f.biome==='glacier')gl+=w;e+=w*f.elev;t+=w*f.temp;r+=w*fc[j][0];g+=w*fc[j][1];b+=w*fc[j][2]}
   if(!(ws>0)){ws=1e-9}
   e/=ws;t/=ws;
   sm/=ws;
   const amp=(140+.28*Math.abs(e))*(1-.75*sm); // Relief: Gebirge rauer als Ebenen, Sumpf flach
   const det=nD(d,7,60)*2+(nD(d,3,9)*1.2);
   e+=amp*det;
-  S.sm=sm;S.pf=sm>0?nD(d,3,800)+nD(d,2,1900)*.45:0;
+  S.sm=sm;S.ma=ma/ws;S.pf=sm>0?nD(d,3,800)+nD(d,2,1900)*.45:0;
   dw/=ws;if(dw>.02)e+=dw*dune(d);
   mw/=ws;rw/=ws;if(rw>.02)e+=rw*ridged(d);
   S.tw=tw/ws;S.sv=sv/ws;S.gl=gl/ws;S.fw=fw/ws;S.rn=fw>0?rn/fw:0;S.tg=fw>0?tg/fw:0;S.gw=gw/ws;S.sw=sw/ws;S.dw=dw;S.mw=mw;S.e=e;S.v=nD(d,4,260);S.t=t-(e>0?amp*det*.0065:0);S.r=r/ws;S.g=g/ws;S.b=b/ws;return S;
@@ -553,7 +564,7 @@ function tileData(fid,n){
   const vert=(x,y,z,E)=>{const key=Math.round(x*1e6)+','+Math.round(y*1e6)+','+Math.round(z*1e6);let i=map.get(key);if(i!==undefined)return i;
     q.set(x,y,z);d.copy(q).normalize();const s=E?edgeSample(E.A,E.B,E.u,E.res,E.owner):sample(fid,d),m=scaleOf(Math.max(0,s.e));vColor(s,cc);
     i=pos.length/3;pos.push(x*m,y*m,z*m);col.push(cc.r,cc.g,cc.b);
-    const kb=Math.min(1,Math.max(0,(s.e-25)/50))*(s.t>-6?1:0)*(s.e<3200?1:0);bio.push(s.gw*kb,s.sw*kb,s.dw*Math.min(1,Math.max(0,(s.e-5)/30)),s.mw*Math.min(1,Math.max(0,(s.e-20)/60)));clim.push(s.t,s.tw*Math.min(1,Math.max(0,(s.e-2)/12))*(s.e<3200?1:0),s.e,s.fw*Math.min(1,Math.max(0,(s.e-6)/20)));fty.push(s.tg,s.rn,s.sv*Math.min(1,Math.max(0,(s.e-25)/50)),s.gl);ex.push(s.sm*Math.min(1,Math.max(0,(s.e-2)/10)),s.pf,0,0);map.set(key,i);return i};
+    const kb=Math.min(1,Math.max(0,(s.e-25)/50))*(s.t>-6?1:0)*(s.e<3200?1:0);bio.push(s.gw*kb,s.sw*kb,s.dw*Math.min(1,Math.max(0,(s.e-5)/30)),s.mw*Math.min(1,Math.max(0,(s.e-20)/60)));clim.push(s.t,s.tw*Math.min(1,Math.max(0,(s.e-2)/12))*(s.e<3200?1:0),s.e,s.fw*Math.min(1,Math.max(0,(s.e-6)/20)));fty.push(s.tg,s.rn,s.sv*Math.min(1,Math.max(0,(s.e-25)/50)),s.gl);ex.push(s.sm*Math.min(1,Math.max(0,(s.e-2)/10)),s.pf,s.ma,0);map.set(key,i);return i};
   for(let t=0;t<k;t++){const A=f.corners[t],B=f.corners[(t+1)%k],g=[],nb=edgeNb[fid][t],res=Math.min(n,levelOf(nb)),owner=Math.min(fid,nb);
     // Richtung der Kante kanonisch (kleinere Facetten-ID zuerst), damit beide Seiten identisch rechnen
     const flip=owner!==fid,EA=flip?B:A,EB=flip?A:B;
@@ -764,7 +775,7 @@ const treeMat=new THREE.ShaderMaterial({
   fragmentShader:`uniform vec3 sunL,haze;varying vec3 vNw,vUp,vL;varying float vDist,vPart,vY,vSn;varying vec4 vI;
     ${NOISE_GLSL}
     void main(){float k=floor(vI.z),v=fract(fract(vI.z)*13.7),ln=vnoise(vL*22.0)*.6+vnoise(vL*55.0)*.4;
-      vec3 leaf=k<.5?mix(vec3(.22,.34,.12),vec3(.38,.47,.17),v):k<1.5?mix(vec3(.10,.20,.11),vec3(.16,.27,.15),v):k<2.5?(v>.965?vec3(.72,.64,.20):mix(mix(vec3(.17,.36,.10),vec3(.42,.56,.16),v),vec3(.30,.42,.10),step(.7,v)*.5)):k<3.5?mix(vec3(.24,.38,.12),vec3(.36,.48,.16),v):k<4.5?mix(vec3(.28,.33,.13),vec3(.40,.43,.18),v):mix(vec3(.08,.16,.11),vec3(.13,.22,.15),v);
+      vec3 leaf=k<.5?mix(vec3(.22,.34,.12),vec3(.38,.47,.17),v):k<1.5?mix(vec3(.10,.20,.11),vec3(.16,.27,.15),v):k<2.5?(v>.965?vec3(.72,.64,.20):mix(mix(vec3(.17,.36,.10),vec3(.42,.56,.16),v),vec3(.30,.42,.10),step(.7,v)*.5)):k<3.5?mix(vec3(.24,.38,.12),vec3(.36,.48,.16),v):k<4.5?mix(vec3(.28,.33,.13),vec3(.40,.43,.18),v):k<5.5?mix(vec3(.08,.16,.11),vec3(.13,.22,.15),v):mix(vec3(.12,.27,.13),vec3(.22,.38,.15),v);
       vec3 base=mix(vec3(.25,.19,.13),leaf*(.75+.35*vY)*(.86+.3*ln),vPart);
       vec3 N=normalize(vNw);float dif=max(dot(N,sunL),0.0),sky=dot(N,vUp)*.5+.5;
       base=mix(base,vec3(.86,.89,.94),vSn*vPart*smoothstep(.5,.85,dot(N,vUp)+ln*.35)*.8);
@@ -777,7 +788,11 @@ function treeGeo(kind){const conifer=kind===1; // Stamm (Sechseck-Prisma) + Kron
   const add=(g,part,c)=>{g=g.index?g.toNonIndexed():g;g.computeVertexNormals();const o=P.length/3,p=g.attributes.position.array,n=g.attributes.normal.array,r=new THREE.Vector3(),m=new THREE.Vector3();
     for(let i=0;i<p.length;i+=3){m.set(n[i],n[i+1],n[i+2]);if(c){r.set(p[i]-c[0],p[i+1]-c[1],p[i+2]-c[2]).normalize();m.lerp(r,.75).normalize()}
       P.push(p[i],p[i+1],p[i+2]);N.push(m.x,m.y,m.z);A.push(part);I.push(o+i/3)}g.dispose()};
-  if(kind===5){ // Fichte (Taiga): schlank, vier gestufte Kegel
+  if(kind===6){ // Mangrove: Stelzwurzeln aus dem Wasser, kurzer Stamm, dichte runde Krone
+    for(let a=0;a<7;a++){const an=a*.9,b=new THREE.CylinderGeometry(.008,.012,.26,4,1,true);b.translate(0,.13,0);b.rotateZ(.55);b.rotateY(an);b.translate(Math.cos(an)*.16,0,-Math.sin(an)*.16);add(b,0)}
+    const tr=new THREE.CylinderGeometry(.025,.035,.25,5,1,true);tr.translate(0,.3,0);add(tr,0);
+    for(const [x,y,z,r] of [[0,.55,0,.3],[.17,.5,.1,.2],[-.15,.52,-.08,.21],[.05,.62,-.14,.18]]){const c=new THREE.IcosahedronGeometry(r,1);c.scale(1,.65,1);c.translate(x,y,z);add(c,1,[x,y-.05,z])}
+  }else if(kind===5){ // Fichte (Taiga): schlank, vier gestufte Kegel
     const tr=new THREE.CylinderGeometry(.02,.035,.25,5,1,true);tr.translate(0,.12,0);add(tr,0);
     for(const [r,h,y] of [[.17,.36,.32],[.14,.32,.5],[.105,.28,.67],[.07,.24,.83]]){const c=new THREE.ConeGeometry(r,h,7,1);c.translate(0,y,0);add(c,1,[0,y-h*.6,0])}
   }else if(kind===4){ // Schirmakazie: dünner Stamm, gegabelt, flache breite Krone
@@ -805,10 +820,10 @@ function treeGeo(kind){const conifer=kind===1; // Stamm (Sechseck-Prisma) + Kron
   g.setAttribute('part',new THREE.Float32BufferAttribute(A,1));g.setIndex(I);return g;
 }
 function buildTrees(C){
-  const t0=performance.now(),L=[[],[],[],[],[],[]],M=[[],[],[],[],[],[]],e=new THREE.Vector3(),n=new THREE.Vector3(),q=new THREE.Vector3(),d=new THREE.Vector3(),Y=new THREE.Vector3(0,1,0),X=new THREE.Vector3(1,0,0);
+  const t0=performance.now(),L=[[],[],[],[],[],[],[]],M=[[],[],[],[],[],[],[]],e=new THREE.Vector3(),n=new THREE.Vector3(),q=new THREE.Vector3(),d=new THREE.Vector3(),Y=new THREE.Vector3(0,1,0),X=new THREE.Vector3(1,0,0);
   const near=faces.filter(f=>f.center.distanceTo(C)<T_R+kR);let cnt=0;
   for(const f of near){
-    if(f.water)continue;
+    if(f.water&&!f.neighbors.some(j=>faces[j].biome==='mangrove'))continue;
     e.crossVectors(Math.abs(f.center.y)>.98?X:Y,f.center).normalize();n.crossVectors(f.center,e);
     const cp=C.clone().multiplyScalar(1/C.dot(f.center)),cu=cp.clone().sub(f.center).dot(e),cv=cp.clone().sub(f.center).dot(n);
     const i0=Math.floor((cu-T_R)/T_S),i1=Math.ceil((cu+T_R)/T_S),j0=Math.floor((cv-T_R)/T_S),j1=Math.ceil((cv+T_R)/T_S);
@@ -817,7 +832,8 @@ function buildTrees(C){
       const u=(i+.15+.7*rnd())*T_S,v=(j+.15+.7*rnd())*T_S;if((u-cu)**2+(v-cv)**2>T_R*T_R)continue;
       q.copy(f.center).addScaledVector(e,u).addScaledVector(n,v);d.copy(q).normalize();
       let own=true;const df=d.dot(f.center);for(const k of f.neighbors)if(d.dot(faces[k].center)>df){own=false;break}if(!own)continue;
-      const s=sample(f.id,d),fo=s.fw*Math.min(1,Math.max(0,(s.e-6)/20)),p=Math.min(1,Math.max(0,(fo-.25)/.4));
+      const s=sample(f.id,d);if(s.ma>.3&&s.e>-4&&rnd()<s.ma*.85){q.multiplyScalar(scaleOf(Math.max(0,s.e))-.00002);L[6].push(q.x,q.y,q.z);M[6].push(rnd()*6.283,T_H*(.55+.3*rnd()),6+rnd()*.99,.9+.4*rnd());if(++cnt>=T_MAX)break;continue}
+      const fo=s.fw*Math.min(1,Math.max(0,(s.e-6)/20)),p=Math.min(1,Math.max(0,(fo-.25)/.4));
       const r0=rnd(),r1=rnd(),r2=rnd(),r3=rnd();let con=-1;
       if(p>0&&r0<=p*(.92+.08*s.rn))con=r3<s.rn?(r1<.68?2:3):r3<s.rn+s.tg?(r1<.9?5:1):(r1>=.65?1:0);
       else if(s.sm>0&&s.pf<.3&&r0<s.sm*.035)con=0;
@@ -829,7 +845,7 @@ function buildTrees(C){
     }
   }
   for(const t of trees){planet.remove(t);t.geometry.dispose()}trees=[];
-  for(let k=0;k<6;k++){if(!L[k].length)continue;const g=treeGeo(k);g.setAttribute('iPos',new THREE.InstancedBufferAttribute(new Float32Array(L[k]),3));g.setAttribute('iP',new THREE.InstancedBufferAttribute(new Float32Array(M[k]),4));
+  for(let k=0;k<7;k++){if(!L[k].length)continue;const g=treeGeo(k);g.setAttribute('iPos',new THREE.InstancedBufferAttribute(new Float32Array(L[k]),3));g.setAttribute('iP',new THREE.InstancedBufferAttribute(new Float32Array(M[k]),4));
     g.instanceCount=L[k].length/3;const m=new THREE.Mesh(g,treeMat);m.frustumCulled=false;planet.add(m);trees.push(m)}
   tCenter.copy(C);treeInfo={n:cnt,ms:Math.round(performance.now()-t0)};
 }
