@@ -1,6 +1,6 @@
 # Goldberg-Planet – Browser-Prototyp
 
-Einzelne HTML-Datei (three.js r128 via cdnjs). Im Browser öffnen, keine Build-Schritte.
+`index.html` im Browser öffnen (three.js r128 via cdnjs), keine Build-Schritte. Der Code liegt in `js/` (Aufbau und Erweitern: [ARCHITEKTUR.md](ARCHITEKTUR.md)), Tests in `tests/`.
 
 - Goldberg-Polyeder GP(n,0) als Dual des geodätischen Ikosaeders, Standard GP(11,0) = 1212 Facetten (wählbar: 362/642/812/1002/1212).
 - 14 Kontinentalplatten bestimmen Höhe; Klima (Temperatur, Feuchte) ergibt 20 GDD-Biome.
@@ -16,6 +16,7 @@ Einzelne HTML-Datei (three.js r128 via cdnjs). Im Browser öffnen, keine Build-S
 - Welt: Jeder Start erzeugt einen neuen Planeten. Die Weltnummer steht beim Start kurz unten links; `index.html?seed=Nummer` holt dieselbe Welt wieder (`?seed=7` ist die bisherige).
 - Entdeckungen: Was ein Siedler beim Erkunden zum ersten Mal sieht (neues Terrain/Biom, neue Nahrungsquelle, unbekanntes Tier, riesiger Felsbrocken, Anhöhe, offenes Wasser), meldet eine Nachricht für 5 Sekunden mit Symbol, Text, „Gehe zu“ (Kamera fährt hin) und „Schließen“; dazu ein dunkler, langsam anschwellender Mehrklang.
 - Antippen von Dingen (Feuer, Holzstapel, Vorrat, Fundstellen, Bäume, Felsbrocken, Tiere, Bach, Tümpel) zeigt 3,5 Sekunden Name, kurze Info und Etiketten mit Symbol und Text: Nahrung, Brennholz, Wasser, Giftig, Unbekannt (noch nie probiert), Rohstoff, Wild, Feuer, Vorrat. Entdeckungen, die beim Start schon sichtbar sind, werden nicht gemeldet.
+- Kombinieren: Im Klappbuch „Kombinieren“ wählen und zwei oder drei Dinge aus Ablage und Vorrat antippen; der Siedler probiert es am Feuer. Manches ergibt etwas, manches nicht. Was gelingt, merkt sich die Gruppe. Siedler kommen auch selbst auf Ideen. Rohstoffe sammeln über „Rohstoffe sammeln“. Fundstellen und Rohstoffe sind erst sichtbar, wenn ihr Ort aufgedeckt ist. Näher heranzoomen geht jetzt weiter als die Startnähe.
 - Steuerung: Ziehen = drehen, Pinch/Mausrad = zoomen, 2 Finger drehen / Q, E / Rechtsklick = Ansicht drehen, 2-Finger-Doppeltipp = Norden oben.
 
 Stand: 06.12.2026. Live-Version als privates Claude-Artifact.
