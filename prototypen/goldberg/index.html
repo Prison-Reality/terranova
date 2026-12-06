@@ -1249,9 +1249,10 @@ function flockTick(dt){const fl=fauna.flock,F=startFx;fl.tm-=dt;const B=fauna.li
   if(fl.mode==='fly'&&(fl.tm<=0||dT<.0012)){ // neues Ziel: eher über erkundetem Gebiet, ab und zu Landeplatz auf der Wiese
     for(let k=0;k<12;k++){const a=Math.random()*6.283,r=.004+Math.random()*.014,x=Math.cos(a)*r,y=Math.sin(a)*r,d=offsetDir(F.c,F.B,x,y);if(!exploredJS(d)&&k<11)continue;
       fl.tx=x;fl.ty=y;break}
-    fl.tm=10+Math.random()*12;if(Math.random()<.25){const d=offsetDir(F.c,F.B,fl.tx,fl.ty);if(walkable(d,faceOf(d,startFace),null,1))fl.mode='land'}}
+    fl.tm=10+Math.random()*12;if(Math.random()<.25){const d=offsetDir(F.c,F.B,fl.tx,fl.ty);if(walkable(d,faceOf(d,startFace),null,1)&&!(settlers&&(settlers.fire.distanceTo(d)<.005||settlers.list.some(q=>q.d.distanceTo(d)<.006))))fl.mode='land'}}
   else if(fl.mode==='land'&&B.every(o=>o.alt<.00002)){fl.mode='ground';fl.tm=6+Math.random()*8}
-  else if(fl.mode==='ground'&&fl.tm<=0){fl.mode='fly';fl.tm=0}}
+  else if(fl.mode==='ground'&&(fl.tm<=0||settlers&&settlers.list.some(q=>q.d.distanceTo(offsetDir(F.c,F.B,fl.tx,fl.ty))<.004))){fl.mode='fly';fl.tm=0} // aufscheuchen
+  if(fl.mode==='land'&&settlers&&settlers.list.some(q=>q.d.distanceTo(offsetDir(F.c,F.B,fl.tx,fl.ty))<.005)){fl.mode='fly';fl.tm=0}}
 function birdTick(o,dt,t){const fl=fauna.flock,F=startFx,B=fauna.list.filter(q=>q.type==='bird');let ax=0,ay=0;
   if(fl.mode!=='ground'||o.alt>.00002){
     // Schwarmregeln: Ziel ansteuern, zusammenhalten, Abstand halten, Richtung angleichen
@@ -1276,23 +1277,41 @@ function birdTick(o,dt,t){const fl=fauna.flock,F=startFx,B=fauna.list.filter(q=>
 function faunaTick(dt,t){
   if(!fauna){if(startProps&&startFx)fauna=makeFauna();else return}
   const a=dist-1,on=a<.03&&view==='biome';fauna.G.visible=on;if(!on)return;const F=startFx;
-  // Herdenziel wandert langsam weiter, gemieden wird der Tümpel
-  fauna.herd.t-=dt;if(fauna.herd.t<=0){fauna.herd.t=12+Math.random()*10;const x=(Math.random()-.5)*.016,y=(Math.random()-.5)*.016,c=offsetDir(F.c,F.B,x,y);if(c.distanceTo(F.pond)>F.pr*3&&exploredJS(c))fauna.herd.c=c}
+  // Bedrohungen: Siedler und Lagerfeuer. threat(d) liefert Abstand zur nächsten (Feuer zählt etwas schwächer) und Fluchtrichtung
+  const TH=[];if(settlers){for(const q of settlers.list)TH.push([q.d,1]);TH.push([settlers.fire,.75])}
+  const threat=d=>{let m=9,away=null;for(const [p,k] of TH){const r=d.distanceTo(p)/k;if(r<m){m=r;away=d.clone().sub(p)}}if(away){away.addScaledVector(d,-away.dot(d));if(away.lengthSq()<1e-16)away.copy(F.B[0]);away.normalize()}return {r:m,away}};
+  // Herdenziel: weiter wandern, Tümpel meiden, möglichst weit weg von Siedlern und Feuer
+  const pickHerd=(from,away)=>{let best=null,bs=-1;for(let k=0;k<10;k++){let c;if(away&&k<6){const a=(Math.random()-.5)*1.4,h=away.clone().applyAxisAngle(from,a);c=from.clone().addScaledVector(h,.007+.004*Math.random()).normalize()}
+      else c=offsetDir(F.c,F.B,(Math.random()-.5)*.03,(Math.random()-.5)*.03);if(c.distanceTo(F.pond)<F.pr*3)continue;const sc=Math.min(threat(c).r,.012)+(exploredJS(c)?.002:0);if(sc>bs){bs=sc;best=c}}return best};
+  const H=fauna.herd;H.t-=dt;if(H.t<=0){H.t=12+Math.random()*10;const c=pickHerd(H.c,null);if(c)H.c=c}
+  if(threat(H.c).r<.008){const T=threat(H.c);const c=pickHerd(H.c,T.away);if(c)H.c=c;H.t=15}
   flockTick(dt);
   for(const o of fauna.list){
-    if(o.type==='deer'){o.tm-=dt;
-      if(o.st==='graze'){if(o.tm<=0||o.d.distanceTo(fauna.herd.c)>.0035){o.st='walk';o.tm=3+Math.random()*4;o.tgt=fauna.herd.c.clone().add(new THREE.Vector3((Math.random()-.5)*.003,(Math.random()-.5)*.003,(Math.random()-.5)*.003)).normalize()}}
-      else{turnTo(o,o.tgt,Math.min(1,dt*2));const nd=o.d.clone();stepOn(nd,o.h,o.sp*dt);if(nd.distanceTo(F.pond)>F.pr*1.4)o.d.copy(nd);else o.h.negate();
+    if(o.type==='deer'){o.tm-=dt;const T=threat(o.d);
+      // Flucht: Siedler näher als ~0,005 -> Galopp weg, Herde zieht mit; Aufmerksamkeit: Kopf hoch, langsam weg
+      if(T.r<.005&&o.st!=='flee'){o.st='flee';o.tm=4+Math.random()*2;const c=pickHerd(o.d,T.away);if(c)H.c=c}
+      if(o.st==='flee'){o.h.lerp(T.r<.009?T.away:H.c.clone().sub(o.d).normalize(),Math.min(1,dt*4)).normalize();const nd=o.d.clone();stepOn(nd,o.h,o.sp*5.5*dt);if(nd.distanceTo(F.pond)>F.pr*1.4)o.d.copy(nd);else o.h.applyAxisAngle(o.d,1.2);
+        if(o.tm<=0&&T.r>.008){o.st='walk';o.tgt=H.c.clone();o.tm=4}}
+      else if(o.st==='graze'){if(T.r<.008){o.st='walk';o.tm=3;o.tgt=o.d.clone().addScaledVector(T.away,.003).normalize()}
+        else if(o.tm<=0||o.d.distanceTo(H.c)>.0035){o.st='walk';o.tm=3+Math.random()*4;o.tgt=H.c.clone().add(new THREE.Vector3((Math.random()-.5)*.003,(Math.random()-.5)*.003,(Math.random()-.5)*.003)).normalize()}}
+      else{turnTo(o,o.tgt,Math.min(1,dt*2));const nd=o.d.clone();stepOn(nd,o.h,o.sp*(T.r<.008?1.6:1)*dt);if(nd.distanceTo(F.pond)>F.pr*1.4)o.d.copy(nd);else o.h.negate();
         if(o.tm<=0||o.d.distanceTo(o.tgt)<.0002){o.st='graze';o.tm=3+Math.random()*6}}
-      o.ph+=dt*(o.st==='walk'?9:0);const sw=o.st==='walk'?Math.sin(o.ph)*.5:0;o.legs[0].rotation.x=o.legs[3].rotation.x=sw;o.legs[1].rotation.x=o.legs[2].rotation.x=-sw;
-      placeAnimal(o,o.d,o.h,0);o.g.rotation.x+=0;o.g.visible=exploredJS(o.d);
-      if(o.st==='graze'){o.g.children[0].rotation.x=.12+.05*Math.sin(t*2+o.ph)}else o.g.children[0].rotation.x=0}
-    else if(o.type==='rabbit'){o.tm-=dt;
+      const fl=o.st==='flee';o.ph+=dt*(fl?16:o.st==='walk'?9:0);
+      if(fl){const g=Math.sin(o.ph)*.9;o.legs[0].rotation.x=o.legs[1].rotation.x=g;o.legs[2].rotation.x=o.legs[3].rotation.x=-g*.9} // Galopp: Vorder- und Hinterbeine paarweise
+      else{const sw=o.st==='walk'?Math.sin(o.ph)*.5:0;o.legs[0].rotation.x=o.legs[3].rotation.x=sw;o.legs[1].rotation.x=o.legs[2].rotation.x=-sw}
+      placeAnimal(o,o.d,o.h,fl?Math.max(0,Math.sin(o.ph))*.00012:0);if(fl)o.g.rotateX(-.12*Math.cos(o.ph));o.g.visible=exploredJS(o.d);
+      // Kopf: grasen tief, wachsam hoch
+      o.g.children[0].rotation.x=o.st==='graze'&&T.r>=.008?.12+.05*Math.sin(t*2+o.ph):T.r<.01?-.06:0}
+    else if(o.type==='rabbit'){o.tm-=dt;const T=threat(o.d),scared=T.r<.0028;
+      if(scared&&o.st!=='flee'){o.st='flee';o.tm=.22;o.hop=0;o.h.copy(T.away).applyAxisAngle(o.d,(Math.random()-.5)*.8);o.n=6+Math.floor(Math.random()*4)}
       if(o.st==='sit'&&o.tm<=0){o.st='hop';o.tm=.32;o.hop=0;const q=o.h.clone();q.applyAxisAngle(o.d,(Math.random()-.5)*2.5);o.h.copy(q)}
-      let lift=0;if(o.st==='hop'){o.hop+=dt/.32;const nd=o.d.clone();stepOn(nd,o.h,.0018*dt);if(nd.distanceTo(F.pond)>F.pr*1.3&&nd.distanceTo(F.c)<.012)o.d.copy(nd);lift=Math.sin(Math.min(1,o.hop)*Math.PI)*.00016;
-        if(o.tm<=0){o.st=Math.random()<.6?'hop':'sit';o.tm=o.st==='hop'?.32:1+Math.random()*4;o.hop=0}}
+      let lift=0;if(o.st==='hop'||o.st==='flee'){const fl=o.st==='flee',dur=fl?.22:.32;o.hop+=dt/dur;const nd=o.d.clone();stepOn(nd,o.h,(fl?.0055:.0018)*dt);if(nd.distanceTo(F.pond)>F.pr*1.3&&nd.distanceTo(F.c)<.03)o.d.copy(nd);else o.h.applyAxisAngle(o.d,1.5);lift=Math.sin(Math.min(1,o.hop)*Math.PI)*(fl?.00024:.00016);
+        if(o.tm<=0){if(fl){o.hop=0;o.tm=dur;if(--o.n<=0||!scared&&o.n<3){o.st='sit';o.tm=2+Math.random()*3}else o.h.applyAxisAngle(o.d,(Math.random()-.5)*.9)}else{o.st=Math.random()<.6?'hop':'sit';o.tm=o.st==='hop'?.32:1+Math.random()*4;o.hop=0}}}
       placeAnimal(o,o.d,o.h,lift);o.g.visible=exploredJS(o.d)}
-    else if(o.type==='duck'){o.a+=o.w*dt;const r=F.pr*o.r,d=offsetDir(F.pond,F.B,Math.cos(o.a)*r,Math.sin(o.a)*r),h=offsetDir(F.pond,F.B,Math.cos(o.a+.05*Math.sign(o.w))*r,Math.sin(o.a+.05*Math.sign(o.w))*r).sub(d).normalize();
+    else if(o.type==='duck'){ // weichen auf die vom Siedler abgewandte Seite des Tümpels aus
+      let w=o.w,rt=o.r;const T=threat(F.pond);if(T.r<F.pr/1+.0035&&T.away){const ta=Math.atan2(T.away.dot(F.B[1]),T.away.dot(F.B[0])),da=Math.atan2(Math.sin(ta-o.a),Math.cos(ta-o.a));w=Math.sign(da)*Math.min(.9,Math.abs(da)*1.5);rt=.6}
+      o.cw=(o.cw===undefined?o.w:o.cw)+(w-(o.cw===undefined?o.w:o.cw))*Math.min(1,dt*2);o.cr=(o.cr||o.r)+(rt-(o.cr||o.r))*Math.min(1,dt*.8);o.a+=o.cw*dt;
+      const r=F.pr*o.cr,d=offsetDir(F.pond,F.B,Math.cos(o.a)*r,Math.sin(o.a)*r),sg=Math.sign(o.cw)||1,h=offsetDir(F.pond,F.B,Math.cos(o.a+.05*sg)*r,Math.sin(o.a+.05*sg)*r).sub(d).normalize();
       o.d=d;placeAnimal(o,d,h,-.00003+Math.sin(t*1.3+o.ph)*.000006);o.g.visible=exploredJS(d)}
     else if(o.type==='bird')birdTick(o,dt,t);
   }
@@ -1344,7 +1363,7 @@ function makeSettlers(){
     g.scale.setScalar(S*(.92+.12*rnd()));const a=i/5*6.283;
     list.push({g,body,limbs,d:offsetDir(fire,B,Math.cos(a)*.0006,Math.sin(a)*.0006),h:B[0].clone(),f:ff,st:'idle',tm:1+i*.8,tgt:null,stuck:0,ph:rnd()*6,seat:a,last:null,
       // individuelle Unterschiede: Tempo, Vorneigung, Armschwung, Federn, Schrittweite
-      vs:.9+.22*rnd(),lean:.03+.08*rnd(),armA:.32+.2*rnd(),bob:.022+.018*rnd(),strA:.42+.12*rnd()})}
+      vs:.9+.22*rnd(),lean:.03+.08*rnd(),armA:.17+.1*rnd(),bob:.04+.015*rnd(),strA:.42+.12*rnd()})}
   return {G,fire,ff,fg,list,t0:performance.now()/1000,day:0};
 }
 function settlerTick(dt,t){
@@ -1382,7 +1401,7 @@ function settlerTick(dt,t){
       const g=(-.3*(1-sm(1.57,2.1,q))*sm(.6,1.57,q)+.65*sm(3.6,4.7,q)*(1-sm(4.7,5.4,q))-.12*sm(5.3,6.1,q)-.12*(1-sm(.2,1.0,q))*(q<1.6?1:0))*w;
       P[0].rotation.x=hip*ns-1.5*sk;P[1].rotation.x=knee*ns+1.5*sk;P[2].rotation.x=(g-hip-knee+.0)*ns+0*sk};
     // Arm: Schulter pendelt, Ellbogen schwingt zeitversetzt nach (stark gebeugt beim Vorschwingen, fast gestreckt hinten), Handgelenk folgt noch später
-    const arm=(P,p,side)=>{const sh=o.armA*Math.sin(p)*w,el=.15+(.12+.5*Math.pow(Math.max(0,-Math.sin(p-.45)),1.3))*w,wr=.22*Math.sin(p-.9)*w;
+    const arm=(P,p,side)=>{const sh=o.armA*Math.sin(p)*w,el=.15+(.08+.3*Math.pow(Math.max(0,-Math.sin(p-.45)),1.3))*w,wr=.14*Math.sin(p-.9)*w;
       P[0].rotation.x=sh*ns-.5*sk;P[0].rotation.z=side*(.08+.04*sk+.03*w*Math.max(0,-Math.sin(p)));P[1].rotation.x=-el*ns-.9*sk;P[2].rotation.x=(wr-.08)*ns+.3*sk;P[2].rotation.z=side*.1};
     leg(L.legL,ph);leg(L.legR,ph+Math.PI);arm(L.armL,ph+Math.PI,1);arm(L.armR,ph,-1);
     // Gewichtsverlagerung: Becken federt (tief beim Auftritt, hoch in der Standmitte), schiebt sich über das Standbein und kippt leicht; Oberkörper dreht gegen, Kopf gleicht aus
