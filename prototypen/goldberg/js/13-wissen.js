@@ -33,6 +33,7 @@ function wbEntries(){const S=settlers,E=[],add=(g,t,s)=>E.push([g,t,s]),wk=S.wk|
   // Tiere
   const TN={deer:['Hirsche ziehen in Herden und fliehen vor uns',1],rabbit:['Kaninchen sind flink und schlagen Haken',1],duck:['Enten leben auf dem Tümpel',2],bird:['Vögel fliegen im Schwarm und landen auf der Wiese',1],wolf:['Wölfe schleichen nachts ums Lager',1]};
   for(const k in TN)if(has('t:'+k))add('leben',TN[k][0],TN[k][1]);
+  if(wk.has('jagd'))add('nahrung','Erlegtes Wild gibt viel Fleisch',2);
   if(wk.has('wolf_angriff'))add('leben','Ohne Feuer greifen Wölfe an und rauben Vorrat',2);
   if(wk.has('feuer_aus'))add('stoffe','Ohne Nachlegen geht das Feuer aus, dann kommen die Wölfe näher',2);
   if(wk.has('m:stein'))add('stoffe','Am Bachufer liegen brauchbare Kiesel',2);if(wk.has('m:fasern'))add('stoffe','Schilf am Wasser gibt zähe Fasern',2);
@@ -46,7 +47,16 @@ function wbEntries(){const S=settlers,E=[],add=(g,t,s)=>E.push([g,t,s]),wk=S.wk|
   if(has('meer'))add('land','In der Ferne liegt offenes Wasser',1);const hi=[...seen].filter(k=>k.startsWith('hoch')).length;if(hi)add('land','Von Anhöhen sieht man weit ins Land'+(hi>1?' ('+hi+' gefunden)':''),2);
   if(has('fels'))add('land','Riesige Felsbrocken liegen in der Gegend',2);
   return E}
+// Kompendium: alles, was die Gruppe schon hatte oder kennt, mit Nutzen und (falls bekannt) Herstellung
+const KOMP_X={windschirm:['Windschirm','Hält am Feuer den Wind ab: es bleibt warm, auch wenn es herunterbrennt; nachts weniger Angst'],holz:['Holz','Brennholz für das Lagerfeuer; auch zum Kombinieren'],
+  brei:['Brei','Sättigt gut, verdirbt aber schnell'],beeren:['Beeren','Nahrung, verderben nach etwa 2 Tagen'],obst:['Obst','Nahrung, hält etwa 4 Tage'],pilze:['Pilze','Nahrung, verderben schon nach einem Tag'],wurzeln:['Wurzeln','Nahrung, halten am längsten (etwa 6 Tage)'],fleisch:['Fleisch','Macht sehr satt, verdirbt nach etwa 2 Tagen']};
+function kompEntries(){const S=settlers,wk=S.wk||new Set(),E=[],how=r=>Object.keys(REZ).filter(k=>REZ[k].r===r&&S.rez.has(k)).map(k=>k.split('+').map(x=>ITEM[x]).join(' + '));
+  const push=(k,name,txt)=>{const h=how(k);E.push([name,txt,h.length?'Herstellung: '+h.join(' oder '):''])};
+  push('holz',...KOMP_X.holz);for(const k of ['beeren','obst','wurzeln','pilze','brei','fleisch'])if(!['pilze','brei','fleisch'].includes(k)||wk.has('iss:'+k)||(S.food[k]||0)>0)push(k,...KOMP_X[k]);
+  for(const k in WIRK)if(wk.has('m:'+k)||invN(k)>0)push(k,ITEM[k],WIRK[k][0]);if(S.wsN)push('windschirm',...KOMP_X.windschirm);return E}
 function wbRender(){const S=settlers,E=wbEntries(),b=$('wbBody');b.innerHTML='';
+  {const K=kompEntries(),sec=document.createElement('section'),h=document.createElement('h3');h.innerHTML=IC.vorrat||'';const hn=document.createElement('span');hn.textContent='Dinge und ihr Nutzen';const hc=document.createElement('small');hc.textContent=K.length+' bekannt';h.append(hn,hc);sec.append(h);
+    for(const [n,t,hw] of K){const r=document.createElement('div');r.className='wbRow wbDing';const tx=document.createElement('span');const bb=document.createElement('b');bb.textContent=n;const sm=document.createElement('small');sm.textContent=t+(hw?' · '+hw:'');tx.append(bb,sm);r.append(tx);sec.append(r)}b.append(sec)}
   const st=$('wbFire');st.textContent=S.fl>.03?'Das Feuer brennt, Glut für etwa '+Math.round(S.fuel)+' Stunden':'Das Feuer ist aus';
   for(const [id,ic,name] of GEBIET){const L=E.filter(e=>e[0]===id);const sec=document.createElement('section');const h=document.createElement('h3');h.innerHTML=GIC[ic];
     const hn=document.createElement('span');hn.textContent=name;const hc=document.createElement('small');hc.textContent=L.length?L.length+(L.length>1?' Erkenntnisse':' Erkenntnis'):'noch nichts';h.append(hn,hc);sec.append(h);

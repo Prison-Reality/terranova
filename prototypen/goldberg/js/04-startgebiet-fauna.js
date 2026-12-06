@@ -174,7 +174,7 @@ function faunaTick(dt,t){
   if(!fauna){if(startProps&&startFx)fauna=makeFauna();else return}
   const a=dist-1,on=a<.085&&view==='biome';fauna.G.visible=on;if(!on)return;const F=startFx;
   // Bedrohungen: Siedler und Lagerfeuer. threat(d) liefert Abstand zur nächsten (Feuer zählt etwas schwächer) und Fluchtrichtung
-  const TH=[];if(settlers){for(const q of settlers.list)TH.push([q.d,1]);TH.push([settlers.fire,.75])}
+  const TH=[];if(settlers){for(const q of settlers.list)TH.push([q.d,q.hunt&&q.hunt.ph==='pirsch'&&!(q.hunt.loudT>t)?.3:1]);TH.push([settlers.fire,.75])}
   const threat=d=>{let m=9,away=null;for(const [p,k] of TH){const r=d.distanceTo(p)/k;if(r<m){m=r;away=d.clone().sub(p)}}if(away){away.addScaledVector(d,-away.dot(d));if(away.lengthSq()<1e-16)away.copy(F.B[0]);away.normalize()}return {r:m,away}};
   // Herdenziel: weiter wandern, Tümpel meiden, möglichst weit weg von Siedlern und Feuer
   const pickHerd=(from,away)=>{let best=null,bs=-1;for(let k=0;k<10;k++){let c;if(away&&k<6){const a=(Math.random()-.5)*1.4,h=away.clone().applyAxisAngle(from,a);c=from.clone().addScaledVector(h,.007+.004*Math.random()).normalize()}
@@ -183,6 +183,7 @@ function faunaTick(dt,t){
   if(threat(H.c).r<.008){const T=threat(H.c);const c=pickHerd(H.c,T.away);if(c)H.c=c;H.t=15}
   flockTick(dt);
   for(const o of fauna.list){
+    if(o.dead){o.g.visible=false;if(settlers)huntRespawn(o,settlers);continue}
     if((o.type==='deer'||o.type==='rabbit')&&!o.leap&&o.d&&wetAt(o.d,o)){for(let k=0;k<30;k++){const c=offsetDir(F.c,F.B,(Math.random()-.5)*.02,(Math.random()-.5)*.02);if(c.distanceTo(F.pond)>F.pr*1.4&&!wetAt(c,o)&&!exploredJS(c)||k===29&&!wetAt(c,o)){o.d.copy(c);break}}} /* Landtiere nie im Wasser */
     if(o.type==='deer'&&o.leap){const r=leapTick(o,dt),e=Math.sin(Math.PI*r.u);o.legs[0].rotation.x=o.legs[1].rotation.x=-1.0*e;o.legs[2].rotation.x=o.legs[3].rotation.x=.9*e;
       placeAnimal(o,o.d,o.h,r.lift);o.g.rotateX(-.35*Math.cos(Math.PI*r.u));o.g.children[0].rotation.x=-.1;o.g.visible=exploredJS(o.d);continue}
