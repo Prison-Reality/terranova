@@ -60,6 +60,12 @@ body.clean .snd{display:none}
 .kb-o[aria-pressed=true]::after{content:"✓";margin-left:auto;font-weight:700}
 .kb-o:disabled{opacity:.45;text-decoration:line-through}
 .kbTabs{padding:0 0 10px}.kbPane{max-height:46vh;overflow-y:auto;display:flex;flex-direction:column;gap:6px;margin-bottom:10px}.kbP{border:1px solid rgba(255,255,255,.25);border-radius:12px;padding:8px 10px}.kbP b{display:block;margin-bottom:4px}.kbN{display:grid;grid-template-columns:150px 1fr 76px;gap:8px;align-items:center;font-size:14px;margin:3px 0}.kbBar{height:10px;border:1px solid rgba(255,255,255,.6);border-radius:6px;overflow:hidden;background:repeating-linear-gradient(45deg,transparent 0 4px,rgba(255,255,255,.08) 4px 8px)}.kbBar i{display:block;height:100%;background:#f4f1ea}.kbN em{font-style:normal;font-size:12px;opacity:.85;text-align:right}
+.kb-act[hidden],.kbPane[hidden],.kb-b[hidden],.kbTabs .wbTab[hidden]{display:none}
+.kb-cols{grid-template-columns:1fr !important}
+.kb-tut{display:flex;flex-wrap:wrap;gap:6px}
+.kb-ic{width:52px;min-width:52px;height:52px;justify-content:center;padding:0}.kb-ic svg{width:26px;height:26px}.kb-ic span{display:none}
+.kb-ic[aria-pressed=true]{width:auto;padding:0 14px}.kb-ic[aria-pressed=true] span{display:inline}.kb-ic[aria-pressed=true]::after{content:none}
+#kbWo{display:grid;grid-template-columns:repeat(auto-fill,minmax(150px,1fr));max-height:28vh}#kbWo .kb-n{display:inline;font-size:13px}
 .kb-satz{margin:10px 2px 8px;font-size:16px;font-weight:600}
 .kb-act{display:flex;gap:8px;flex-wrap:wrap}
 .kb-b{min-height:44px;padding:0 16px;border-radius:12px;border:1px solid rgba(255,255,255,.3);background:rgba(255,255,255,.1);color:#f4f1ea;font:600 15px system-ui,sans-serif;cursor:pointer}
@@ -95,7 +101,7 @@ body:not(.clean) .snd{top:auto;bottom:max(12px,env(safe-area-inset-bottom));righ
   <div id="kbPane" class="kbPane" hidden></div>
   <div id="kbAkt"><div class="kb-cols">
     <div id="kbWer" hidden></div>
-    <section><h3 id="kbWerT">Tut</h3><div id="kbTut" class="kb-list kb-two"></div></section>
+    <section><h3 id="kbWerT">Tut</h3><div id="kbTut" class="kb-tut"></div></section>
     <section><h3>Was / Wo</h3><div id="kbWo" class="kb-list"></div></section>
   </div>
   <p id="kbSatz" class="kb-satz"></p>
