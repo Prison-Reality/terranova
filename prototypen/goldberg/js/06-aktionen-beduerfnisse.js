@@ -48,7 +48,8 @@ function needTick(o,S,dt,night){const g=dt*(night?NIGHT_FF:1),sl=o.st==='sleep'|
   if(!kid)o.nahe=cl(o.nahe+g*22/DAY);healthTick(o,S,g)} // Nähe: wächst langsam, erfüllt durch Zweisamkeit
 function needOk(o){return o.hun<60&&o.dur<60&&o.kalt<60&&o.angst<50&&(o.krank||0)<40}
 function krTxt(o){const w=o.wounds||[];return w.some(x=>x.inf)?'Wunde entzündet':(o.gift||0)>w.reduce((s,x)=>s+x.v,0)?'vergiftet':'verletzt'}
-function hunTxt(o){const L=NEEDS.filter(([k])=>o[k]>50).sort((a,b)=>o[b[0]]-o[a[0]]).slice(0,2).map(([k,t])=>k==='krank'?krTxt(o):(o[k]>85?'sehr ':'')+t);return L.length?L.join(', '):'zufrieden'}
+const NEED_SEHR={hun:'sehr hungrig',dur:'sehr durstig',mud:'sehr müde',kalt:'friert sehr',angst:'hat große Angst',allein:'fühlt sich sehr allein',nahe:'sehnt sich sehr nach Nähe',krank:'sehr krank'};
+function hunTxt(o){const L=NEEDS.filter(([k])=>o[k]>50).sort((a,b)=>o[b[0]]-o[a[0]]).slice(0,2).map(([k,t])=>k==='krank'?krTxt(o):(o[k]>85?NEED_SEHR[k]:t));return L.length?L.join(', '):'zufrieden'}
 function foodShow(q){q.m.geometry.setDrawRange(0,q.n*q.per);q.g.visible=q.n>0&&!!q.seen}
 // Nebel: Fundstellen, Rohstoffe und Totholz erst zeigen, wenn ihr Ort aufgedeckt ist (halbe Sekunde Takt)
 function fogVisTick(S,t){if(t-(S.fvT||0)<.5)return;S.fvT=t;const seen=d=>fmAt(d)>.3||exploredJS(d);
