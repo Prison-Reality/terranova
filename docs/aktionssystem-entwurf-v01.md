@@ -1,6 +1,6 @@
-# Terranova – Aktionssystem der Siedler (Entwurf v0.1)
+# Terranova – Aktionssystem der Siedler (Entwurf v0.2)
 
-> Stand: 06.12.2026 · Status: **Entwurf zur Entscheidung** · Gilt zuerst für den Browser-Prototyp `prototypen/goldberg/index.html`, ist aber so geschnitten, dass er später nach Unity (C#) übertragbar ist.
+> Stand: 06.12.2026 · Status: **v0.2, Entscheidungen aus Kap. 15 getroffen, S1 umgesetzt** · Gilt zuerst für den Browser-Prototyp `prototypen/goldberg/index.html`, ist aber so geschnitten, dass er später nach Unity (C#) übertragbar ist.
 >
 > Bezüge: Klappbuch und Auftrags-Grammatik (`docs/deep-epoch-i1-answers.md`, Frage 12; `docs/deep-epoch-i1-design-v02.md`, Kap. 3, 7.3, 13), Gesten-Lexikon v0.4 (`docs/terranova-gesture-lexicon-v04.md`), Sound-Produktionsliste (`docs/terranova-sound-library-productionlist.md`).
 
@@ -33,15 +33,15 @@ Ethnografische Studien heutiger Wildbeuter (u. a. !Kung, Hadza) kommen auf grob 
 
 Für das Spiel nutzen wir das als **Balance-Ziel**, nicht als starre Regel:
 
-| Posten | Anteil an der hellen Tageszeit (Zielwert) | Im Prototyp (Tag = 4 min, hell ≈ 160 s) |
+| Posten | Anteil an der hellen Tageszeit (Zielwert) | Im Prototyp (Tag = 6 min, hell ≈ 240 s) |
 |---|---|---|
-| Nahrung (Sammeln, später Jagd) | ca. 30 % | ca. 50 s je Siedler |
-| Feuerholz | ca. 8 % | ca. 13 s |
-| Wasser (Trinken, später Holen) | ca. 5 % | ca. 8 s |
-| Werkzeug, Felle (später) | ca. 10 % | ca. 16 s |
+| Nahrung (Sammeln, später Jagd) | ca. 30 % | ca. 80 s je Siedler |
+| Feuerholz | ca. 8 % | ca. 20 s |
+| Wasser (Trinken, später Holen) | ca. 5 % | ca. 13 s |
+| Werkzeug, Felle (später) | ca. 10 % | ca. 25 s |
 | Erkunden, Ruhe, Freizeit | Rest | Rest |
 
-Umrechnung: Ein Spieltag von 240 s entspricht 24 Spielstunden, also **1 Spielstunde = 10 s**. Die Werte werden nach dem ersten Durchlauf justiert. Zielbild: Ein Siedler ohne Auftrag verbringt ungefähr so seinen Tag, und das sieht und hört man.
+Umrechnung (entschieden 06.12.): Ein Spieltag dauert **6 Minuten** (360 s) und entspricht 24 Spielstunden, also **1 Spielstunde = 15 s**. Die Nacht ist ein Viertel des Spieltags und läuft **3× schneller** (kurze Nächte, rund 30 s echte Zeit). Ein ganzer Tag-Nacht-Zyklus dauert damit etwa 5 Minuten. Die Werte werden nach dem ersten Durchlauf justiert. Zielbild: Ein Siedler ohne Auftrag verbringt ungefähr so seinen Tag, und das sieht und hört man.
 
 ---
 
@@ -280,7 +280,27 @@ Werte von 0 (versorgt) bis 100 (kritisch), sie steigen mit der Zeit:
 
 Die Werte werden nie nur als Farbe gezeigt: Beim Antippen eines Siedlers erscheinen sie als **Text mit Zahl und Symbol** (Tropfen, Beere, Flamme, Mond). Wird ein Bedürfnis kritisch, erscheint das Symbol über dem Kopf mit **Umriss und langsamem Pulsieren**.
 
-### 9.3 Autonomie
+### 9.3 Die Nacht
+
+Entschieden 06.12.: Nächte sind kurz, aber nicht leer.
+
+| Element | Regel | Sichtbar und hörbar |
+|---|---|---|
+| Kurze Nacht | ein Viertel des Spieltags, läuft 3× schneller; später zusätzlich manuell vorspulbar | Sternenhimmel, Mond (mit Tag-Nacht-Licht, eigener Schritt) |
+| Feuer hüten | Das Feuer verbrennt nachts 2 Holz je Spielstunde. Ein Siedler hält **Wache** und legt nach. Fehlt Holz, wird das Feuer kleiner und **geht aus**. | Flammenhöhe, Holzstapel, Knistern wird leiser; Lichtkreis schrumpft (mit Tag-Nacht-Licht) |
+| Gefahr | **Wölfe** heulen in der Ferne und schleichen sich an. Ein starkes Feuer hält sie am Rand des Lichtkreises. Geht das Feuer aus, kommen sie näher. | Augen am Rand des Lichtkreises (als helle Punktpaare, also Form und Bewegung), Heulen räumlich aus ihrer Richtung |
+| Werkstatt am Feuer | Wer wach ist, schlägt Steinwerkzeuge oder flickt Felle (später, mit Entdeckungen) | Klopfen von Stein auf Stein |
+| Kuscheln | Wer schläft, rückt eng an andere heran: Paare und Familien liegen beieinander. Das wärmt (Bedürfnis Wärme). | Liegende, eng beieinander liegende Figuren |
+| Stimmung | Eule, Grillen, Frösche je nach Biom (Kap. 11.4), Glühwürmchen in warmen Biomen | Ambiente-Ebene Nacht |
+
+### 9.4 Männer, Frauen und Nachwuchs
+
+- Jeder Siedler ist **Mann oder Frau**. Das ist an der Figur erkennbar, **nicht an der Farbe**: Frauen tragen langes Haar mit Zopf über den Rücken und einen Rock bis zum Knie und sind schmaler gebaut, Männer sind breitschultriger, haben kurzes Haar und Bart. Beim Antippen steht es zusätzlich als Text da. (Umgesetzt in S1; Startgruppe: 2 Männer, 3 Frauen.)
+- **Nachwuchs** entsteht nur, wenn **ein Mann und eine Frau** nachts beieinander liegen und **alle Bedürfnisse erfüllt** sind: niemand durstig oder hungrig, das Feuer hat die Nacht durchgebrannt (warm), keine Gefahr in der Nacht. Dann gibt es pro Nacht eine kleine Chance.
+- Darstellung **abstrakt und familientauglich**: Es gibt keine Szene, nur am Morgen ein **Ereignis** mit Symbol und Text: „Ein Kind wird geboren“ (Name des Kindes, Namen der Eltern). Eine Schwangerschaft wird nicht gezeigt; zwischen Nacht und Geburt liegt eine kurze Wartezeit in Spieltagen.
+- Kinder sind kleinere Figuren, folgen tagsüber einem Elternteil, sammeln noch nicht und brauchen Nahrung und Wärme. Nach einigen Spieltagen werden sie erwachsene Siedler. Damit wächst die Gruppe aus eigener Kraft, das ist der Fortschritt der frühen Epoche.
+
+### 9.5 Autonomie
 
 Ohne Auftrag handeln Siedler selbst: Bedürfnisse zuerst, dann Gruppenbedarf, dann Erkunden. Der Spieler greift über das Klappbuch ein. Das ist der Kern des Spielgefühls: **Die Gruppe lebt von allein, der Spieler lenkt.**
 
@@ -360,7 +380,36 @@ Zuerst **ohne UI**: Die Siedler wählen ihre Aktionen selbst (Stufen 1, 3, 4, 5)
 
 Für Unity bleibt die Sound-Produktionsliste gültig. Die Ton-Hooks hier heißen bewusst so wie die Kategorien dort (`RES_*`, `UNIT_*`, `AMB_*`), damit später nur die Quelle getauscht wird.
 
-### 11.3 Ton-Hooks je Aktion
+### 11.3 Ambiente je Biom
+
+Entschieden 06.12. (Christian): Jedes Biom hat eine eigene Ambiente-Ebene. Sie richtet sich nach der **Bildmitte**, mischt die Biome rund um die Bildmitte nach Abstand (weiche Übergänge an Biomgrenzen) und ändert sich zwischen **Tag und Nacht**. Alles synthetisiert.
+
+| Biom | Dauer-Ebenen | Ereignisse tags | Ereignisse nachts |
+|---|---|---|---|
+| Grasland | Wind, etwas Laub | Vögel | viele Grillen |
+| Steppe | kräftiger Wind | wenige Vögel | Grillen |
+| Savanne | Wind, Insektensirren | Vögel | Grillen |
+| Wüste | trockener Wind | – | wenige Grillen |
+| Wald | Blätterrauschen, wenig Wind | viele Vögel | Eule, Grillen |
+| Regenwald | dichtes Laub, Insekten | sehr viele Vögel, Frösche | Frösche |
+| Taiga | Wind, Nadelrauschen, leises Pfeifen | Vögel | Eule |
+| Tundra | starker Wind, Pfeifen | sehr selten Vögel | – |
+| Gletscher | Sturm, Pfeifen | – | – |
+| Gebirge | starker Wind, Pfeifen | selten Vögel | – |
+| Hochplateau | Wind, leises Pfeifen | wenige Vögel | Grillen |
+| Vulkanisch | Wind, tiefes Grollen | – | – |
+| Karst | Wind, etwas Laub und Wasser | Vögel | Grillen |
+| Sumpf/Moor | Insekten, Wasser | Frösche, Vögel | viele Frösche |
+| Mangroven | leise Brandung, Insekten | Vögel, Frösche | Frösche |
+| Flusstal | fließendes Wasser, Wind | Vögel | Grillen, Frösche |
+| Fjord | Wind, Brandung, Pfeifen | Möwen | – |
+| Küste | Brandung in Wellen, Wind | Möwen | – |
+| Korallenriff | Brandung | Möwen | – |
+| Ozean | Wind, tiefes Meeresrauschen | selten Möwen | – |
+
+Dazu: Zoom-Mischung (nah Tiere und Laub, weit draußen nur Höhenwind), Böen, Brandung im Wellentakt von etwa 7,5 s, Bach und Tümpel im Startgebiet mit Blubbern nach Abstand.
+
+### 11.4 Ton-Hooks je Aktion
 
 Jede Aktion füllt diese Tabelle aus. Leere Felder sind nicht erlaubt; stumm wird ausdrücklich als „stumm“ eingetragen.
 
@@ -443,22 +492,25 @@ Jeder Schritt ist ein PR auf einem `claude/`-Branch mit Screenshots, nach Freiga
 
 | Schritt | Inhalt | Ergebnis, das man sieht und hört |
 |---|---|---|
-| **S1** | Aktionskern (Auswähler, Job, Phasen, Reservierung, Abbruch) + **Feuerholz** + Holzstapel + Feuerverbrauch; das heutige Erkunden wird als Aktion „Erkunden“ (Stufe 5) eingeordnet | Siedler holen nachmittags Holz, Stapel wächst, Feuer wird nachts kleiner, wenn Holz fehlt |
-| **S2** | **Ton-Grundgerüst**: AudioContext, Busse, Zoom-Mischung, Synth für Wind, Feuer, Bach, Knacken; Stumm-Schalter | Man hört Wind, Feuer und Bach je nach Zoom, beim Holzsammeln knackt es |
+| **S1** ✓ | Aktionskern (Auswähler, Job, Phasen, Reservierung, Abbruch) + **Feuerholz** + Holzstapel + Feuerverbrauch; das heutige Erkunden wird als Aktion „Erkunden“ (Stufe 5) eingeordnet | Siedler holen nachmittags Holz, Stapel wächst, Feuer wird nachts kleiner, wenn Holz fehlt |
+| **S2** ✓ (mit S1) | **Ton-Grundgerüst**: AudioContext, Busse, Zoom-Mischung, Synth für Wind, Feuer, Bach, Knacken, Schritte (vorläufig synthetisch), Ambiente je Biom mit Tag/Nacht; Stumm-Taste M, im Debug-Modus Knopf | Man hört Wind, Feuer und Bach je nach Zoom, beim Holzsammeln knackt es |
 | **S3** | **Schritte und Tierlaute** aus CC0, Quellenliste | Schritte passen zum Gangzyklus, Hirsche und Enten sind hörbar |
 | **S4** | Bedürfnis Hunger + **Beeren sammeln** + Essen am Abend | Büsche werden leer gepflückt, Siedler essen am Feuer |
 | **S5** | Bedürfnis Durst + **Trinken**; danach Entdeckung Behälter + **Wasser holen** | Siedler gehen zum Bach trinken, später mit Beutel |
+| **S7** | **Nacht**: Tag-Nacht-Licht, Lichtkreis, Wache am Feuer, Wölfe, Kuscheln, Nachwuchs als Ereignis | Feuer ausgehen lassen hat Folgen, die Gruppe wächst |
 | **S6** | Schlichtes **Klappbuch** (WER/TUT/WAS-WO, NICHT) und Antippen von Siedlern mit Statustext | Spieler kann „Kael sammelt Feuerholz am Waldrand“ erteilen |
 
-S1 und S2 können auf Wunsch in einem PR zusammen kommen, damit die erste Aktion gleich mit Ton erscheint.
+S1 und S2 kamen zusammen in einem PR, damit die erste Aktion gleich mit Ton erscheint. Reihenfolge danach: S3, S4, S5, S7, S6.
 
 ---
 
-## 15. Offene Entscheidungen für Christian
+## 15. Entscheidungen (06.12.2026)
 
-1. **Autonomie zuerst?** Vorschlag: Ja. Die Siedler sammeln von selbst nach Bedarf; das Klappbuch kommt in S6 und übersteuert dann.
-2. **Ton gleich mit der ersten Aktion (S1 + S2 zusammen) oder getrennt?** Vorschlag: zusammen, weil Ton Pflichtbestandteil sein soll.
-3. **Mischung Synth + CC0** wie in Kap. 11.2? Alternative wäre, später die ElevenLabs-Liste zu produzieren und im Browser zu nutzen.
-4. **Zeitskala:** Tag bleibt 4 Minuten? Mit Holz, Beeren und Wasser wird der Tag voller; eventuell 6 bis 8 Minuten.
-5. **Long-Press-Widerspruch** (Kap. 10.2): Long Press bleibt Info, Klappbuch über Tap und Panel-Knopf?
-6. **Verbrauch spürbar machen:** Darf das Feuer nachts wirklich ausgehen (Siedler frieren), oder nur kleiner werden?
+1. **Autonomie zuerst:** Ja. Die Siedler sammeln selbst nach Bedarf; das Klappbuch (S6) übersteuert später.
+2. **Ton gleich mit der ersten Aktion:** Ja (S1 + S2 in einem PR).
+3. **Synth + CC0** statt ElevenLabs im Browser: Ja.
+4. **Zeitskala:** Tag = 6 Minuten, Nacht ein Viertel davon und 3× schneller.
+5. **Long Press** bleibt Info, das Klappbuch öffnet über Tap und Panel-Knopf: Ja.
+6. **Feuer darf nachts ausgehen**, wenn Holz fehlt, mit Wache und Wölfen als Folge (S7).
+7. **Neu:** Männer und Frauen an der Figur erkennbar; Nachwuchs nur bei einem Paar, abstrakt als Ereignis (Kap. 9.4).
+8. **Neu:** Ambiente je Biom mit Tag/Nacht und weichen Übergängen (Kap. 11.3).
