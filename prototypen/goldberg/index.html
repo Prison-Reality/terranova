@@ -1660,10 +1660,12 @@ const SFX={
     o.frequency.setValueAtTime(f0,t);o.frequency.exponentialRampToValueAtTime(f0*1.65,t+.6);o.frequency.exponentialRampToValueAtTime(f0*1.5,t+1.8);o.frequency.exponentialRampToValueAtTime(f0*1.05,t+2.6);
     lf.frequency.value=5.5;lg.gain.value=f0*.02;lf.connect(lg);lg.connect(o.frequency);e.gain.setValueAtTime(.0001,t);e.gain.exponentialRampToValueAtTime(1,t+.35);e.gain.setValueAtTime(1,t+1.9);e.gain.exponentialRampToValueAtTime(.0001,t+2.7);
     o.connect(fl);fl.connect(e);e.connect(auOut(Math.max(.05,g)*.09,p,AU.amb));o.start(t);lf.start(t);o.stop(t+2.8);lf.stop(t+2.8)},
+  whisper(g,p,t){const n=3+Math.floor(Math.random()*5);let u=t;for(let i=0;i<n;i++){const d=rv(.11,.4);auNoise(u,d,'bandpass',rv(2300,.3),2.5,g*.09,p,AU.world,.02);auNoise(u,d*.8,'bandpass',rv(900,.2),3,g*.05,p,AU.world,.02);u+=d+rv(.05,.6)}},
+  giggle(g,p,t){const f=rv(520,.15),n=3+Math.floor(Math.random()*3);for(let i=0;i<n;i++)auTone(t+i*.11,.07,'sine',f*(1-.04*i),f*(.9-.04*i),g*.07,p,AU.world,.01)},
   chime(g,p,t){for(const [f,d] of [[660,0],[880,.18],[990,.36]])auTone(t+d,.9,'sine',f,f,.14,p,AU.ui,.01)},
   gull(g,p,t){const n=1+Math.floor(Math.random()*3);for(let i=0;i<n;i++)auTone(t+i*.28,.24,'sawtooth',rv(1500,.1),rv(950,.1),g*.06,p,AU.amb,.02,2400)}
 };
-function auSfx(k,d,heavy){if(!AU.ctx||!AU.on||AU.ctx.state!=='running')return;let [g,p]=auAt(d);if(k==='howl'||k==='chime')g=Math.max(g,.4);if(g<.02)return;SFX[k](g,p,AU.ctx.currentTime+.01,heavy)}
+function auSfx(k,d,heavy){if(!AU.ctx||!AU.on||AU.ctx.state!=='running')return;let [g,p]=auAt(d);if(k==='howl'||k==='chime')g=Math.max(g,.4);if(k==='whisper'||k==='giggle')g=Math.max(g,.25);if(g<.02)return;SFX[k](g,p,AU.ctx.currentTime+.01,heavy)}
 // Ambiente je Biom: Dauer-Ebenen (Pegel 0..1) und Ereignisse [pro Sekunde Tag, Nacht]; Mischung nach Biomen rund um die Bildmitte
 const AMB={
   grass:{wind:.35,leaves:.05,ev:{bird:[.5,0],cricket:[.3,3]}},steppe:{wind:.55,ev:{bird:[.2,0],cricket:[.2,2.5]}},
@@ -1742,7 +1744,7 @@ function kbRender(){if(!settlers)return;const T=TUT[KB.tut];if(!T.wo.some(w=>w[0
   const alle=KB.wer==='alle',w=T.wo.find(x=>x[0]===KB.wo),night=kbNight();
   $('kbSatz').textContent=night?'✗ Es wird dunkel: alle gehen ans Feuer. Aufträge erst wieder am Morgen.':'„'+(alle?'Alle':KB.wer)+' '+(alle?T.mehr:T.ein)+(w[2]?(w[2][0]===','?'':' ')+w[2]:'')+'.“';
   $('kbOk').disabled=night;$('kbOk').textContent=night?'✗ Nicht möglich':KB.wo==='tippen'?'✓ Weiter: Ziel antippen':'✓ Auftrag erteilen'}
-function kbDoing(o){if(o.st==='sleep')return 'schläft';if(o.st==='sit')return o===settlers.guard&&kbNight()?'hält Wache':'sitzt am Feuer';if(o.st==='home')return 'geht zum Feuer';const j=o.job,O=o.order;
+function kbDoing(o){const T=settlers&&settlers.tryst;if(T&&(o===T.m||o===T.w))return 'zu zweit unter dem Fell';if(o.st==='sleep')return 'schläft';if(o.st==='sit')return o===settlers.guard&&kbNight()?'hält Wache':'sitzt am Feuer';if(o.st==='home')return 'geht zum Feuer';const j=o.job,O=o.order;
   if(j&&j.a.id==='nachlegen')return 'legt Holz nach';if(j)return (j.ph==='tragen'||j.ph==='abliefern'?'bringt Holz zum Feuer':j.ph==='arbeiten'?'hebt Äste auf':'holt Feuerholz')+(j.load?' ('+j.load+'/'+j.a.kap+')':'');
   if(O&&O.tut==='gehen')return O.arr?'wartet dort':'geht zum Ziel';if(O&&O.tut==='erkunden')return 'erkundet (Auftrag)';return 'erkundet'}
 function kbOpen(o){KB.open=true;KB.wer=o?o.name:KB.wer||settlers.list[0].name;KB.sel=o||KB.sel;$('kb').hidden=false;$('kbHint').hidden=true;KB.wait=false;kbRender()}
@@ -1813,7 +1815,24 @@ function nightSetup(S){const B=S.B,fire=S.fire,mk=(geo,p,mat)=>{const m=new THRE
   for(const m of S.flames)m.renderOrder=901; // Flammen leuchten über der Nacht
   S.danger=false;S.fireOut=false;S.nightOf=-1}
 // Schlafplatz: Paare (Mann und Frau) liegen nebeneinander, Kinder neben der Mutter
-function bedOf(o,S){if(!S.beds||!S.beds.has(o))bedsPlan(S);return S.beds.get(o)||S.fire}
+function bedOf(o,S){const T=S.tryst;if(T&&T.ph!=='back'&&(o===T.m||o===T.w))return o===T.m?T.a:T.b;if(!S.beds||!S.beds.has(o))bedsPlan(S);return S.beds.get(o)||S.fire}
+// Zweisamkeit (dezent): ein Paar zieht sich nachts etwas vom Feuer zurück, liegt eng unter einem Fell, Flüstern und Kichern, das Fell bewegt sich kurz; danach zurück an den Schlafplatz
+function trystTick(S,dt,t,tod,day,night){const T=S.tryst;
+  if(!T){if(!night||tod>.93||S.trystN===day||S.danger||S.fl<.05||!S.pairs||!S.pairs.length||Math.random()>dt*.15)return;
+    const [m,w]=S.pairs[Math.floor(Math.random()*S.pairs.length)];if(m.st!=='sleep'||w.st!=='sleep')return;
+    let spot=null;for(let k=0;k<12&&!spot;k++){const a=Math.random()*6.283,d=offsetDir(S.fire,S.B,Math.cos(a)*.0021,Math.sin(a)*.0021);if(walkable(d,faceOf(d,S.ff),null,1)&&d.distanceTo(S.pile)>.0008)spot=d}
+    if(!spot)return;const h=S.fire.clone().sub(spot).normalize(),side=new THREE.Vector3().crossVectors(spot,h).normalize();
+    if(!S.fur){S.fur=new THREE.Group();const f=new THREE.Mesh(partsGeo([[1.25,.32,1.7,0,.2,0,'#7a5a3c'],[.5,.2,.5,.45,.25,.7,'#6a4c32'],[.45,.2,.45,-.5,.24,-.65,'#856446']]),animMat);f.frustumCulled=false;S.fur.add(f);S.fur.userData.m=f;S.G.add(S.fur);S.fur.scale.setScalar(.0005)}
+    S.tryst={m,w,ph:'go',t:0,spot,h,a:spot.clone().addScaledVector(side,.00007).normalize(),b:spot.clone().addScaledVector(side,-.00007).normalize()};S.trystN=day;S.beds=null;return}
+  T.t+=dt;const both=T.m.st==='sleep'&&T.w.st==='sleep'&&T.m.d.distanceTo(T.a)<.0002&&T.w.d.distanceTo(T.b)<.0002;
+  if(T.ph==='go'&&both){T.ph='lie';T.t=0}
+  if(T.ph==='go'&&T.t>25){T.ph='back'} // kommen nicht hin: abbrechen
+  S.fur.visible=T.ph==='lie'&&S.G.visible;
+  if(T.ph==='lie'){placeAnimal({g:S.fur},T.spot,T.h.clone(),.00004);const bob=T.t>3&&T.t<9?Math.abs(Math.sin(T.t*4.2)):0;S.fur.userData.m.scale.set(1,1+.35*bob,1);S.fur.userData.m.position.y=.06*bob;
+    if(T.t<12&&Math.random()<dt*1.6)auSfx(Math.random()<.25?'giggle':'whisper',T.spot);
+    if(T.t>16){T.ph='back';T.done=true;T.m.lover=T.w;T.w.lover=T.m;S.trystDone=(S.trystDone||[]).concat([[T.m,T.w]])}}
+  if(T.ph==='back'){S.fur.visible=false;S.tryst=null;S.beds=null}
+  if(!night&&S.tryst){S.fur.visible=false;S.tryst=null}}
 function bedsPlan(S){const B=S.B,fire=S.fire,ad=S.list.filter(q=>q.kind!=='kind'&&q!==S.guard),men=ad.filter(q=>q.sex==='m'),wo=ad.filter(q=>q.sex==='w'),groups=[];
   for(const m of men){let w=m.partner&&wo.includes(m.partner)?m.partner:wo.find(q=>!q.partner||!ad.includes(q.partner));if(w){m.partner=w;w.partner=m;wo.splice(wo.indexOf(w),1);groups.push([m,w])}else groups.push([m])}
   for(const w of wo)groups.push([w]);S.pairs=groups.filter(g=>g.length===2);S.beds=new Map();
@@ -1832,7 +1851,7 @@ function nightTick(S,dt,t,tod,day,night,evening){if(!S.wolves)nightSetup(S);
   if(night&&S.nightOf!==day){S.nightOf=day;S.danger=false;S.fireOut=false;S.beds=null}
   if(night&&S.fuel<=0&&!S.fireOut){S.fireOut=true;S.danger=true;evt('Das Feuer ist aus. Wölfe kommen näher!','holz')}
   // Morgen: Nachwuchs nur bei Mann und Frau, die nebeneinander geschlafen haben, und wenn alle Bedürfnisse erfüllt waren (Feuer brannte, keine Gefahr)
-  if(S.dawnOf!==day&&!night&&S.nightOf===day-1){S.dawnOf=day;if(!S.danger&&S.list.length<12)for(const [m,w] of S.pairs||[]){if(!w.due&&S.rnd()<.5)w.due=day+2+Math.floor(S.rnd()*2),w.dueF=m}}
+  if(S.dawnOf!==day&&!night&&S.nightOf===day-1){S.dawnOf=day;if(!S.danger&&S.list.length<12)for(const [m,w] of S.trystDone||[]){if(!w.due&&S.rnd()<.6)w.due=day+2+Math.floor(S.rnd()*2),w.dueF=m}S.trystDone=[]}
   if(!night&&!evening)for(const w of S.list)if(w.due&&w.due<=day){spawnChild(S,w,w.dueF);w.due=0}
   for(const o of S.list)if(o.kind==='kind'){const age=day-o.born;o.g.scale.setScalar(.0005*(.5+.4*Math.min(1,age/6)));if(age>=6&&!night)growUp(S,o)}
   // Wölfe: nachts am Rand des Lichtkreises; ohne Feuer kommen sie nah heran; am Morgen ziehen sie ab
@@ -1841,6 +1860,7 @@ function nightTick(S,dt,t,tod,day,night,evening){if(!S.wolves)nightSetup(S);
     if(!w.g.visible)continue;const d=offsetDir(S.fire,S.B,Math.cos(w.a)*w.r,Math.sin(w.a)*w.r),d2=offsetDir(S.fire,S.B,Math.cos(w.a+.02*w.dir)*w.r,Math.sin(w.a+.02*w.dir)*w.r);
     w.ph+=dt*6;w.legs.forEach((p,i)=>p.rotation.x=.35*Math.sin(w.ph+(i%2?Math.PI:0)+(i>1?Math.PI/2:0)));placeAnimal(w,d,d2.sub(d).normalize(),0);
     if(night&&Math.random()<.012*dt*(S.fl>.05?1:3))auSfx('howl',d)}
+  trystTick(S,dt,t,tod,day,night);
   const nk=tod>.7?Math.min(1,(tod-.7)/.06):tod<.03?1-tod/.03:0;if(S.flies)S.flies.material.uniforms.k.value=nk}
 function lightR(S){return .0042*S.fl}
 // ---------- Tag/Nacht: Sonnenstand aus der Spieluhr, Dämmerung, Nachtdunkel mit Feuerschein, Mond ----------
