@@ -48,7 +48,7 @@ body.clean .snd{display:none}
 .wb footer{padding:8px 16px 12px;font-size:12px;opacity:.75;border-top:1px solid rgba(255,255,255,.15)}
 .kb{position:fixed;left:50%;transform:translateX(-50%);bottom:max(10px,env(safe-area-inset-bottom));width:min(760px,calc(100% - 20px));z-index:6;background:rgba(18,20,24,.86);color:#f4f1ea;border:1px solid rgba(255,255,255,.22);border-radius:18px;padding:12px;font:15px/1.3 system-ui,sans-serif;backdrop-filter:blur(10px);-webkit-backdrop-filter:blur(10px)}
 .kb[hidden],.kbhint[hidden],.kblbl[hidden]{display:none}
-.kb-cols{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:10px}
+.kb-cols{display:grid;grid-template-columns:minmax(0,2fr) minmax(0,1fr);gap:10px}.kb-list.kb-two{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));align-content:start}
 .kb h3{margin:0 0 6px;font-size:13px;font-weight:600;opacity:.75}
 .kb-list{display:flex;flex-direction:column;gap:6px;max-height:42vh;overflow-y:auto}
 .kb-o{min-height:44px;display:flex;align-items:center;gap:8px;text-align:left;padding:6px 10px;border-radius:12px;border:1px solid rgba(255,255,255,.18);background:rgba(255,255,255,.06);color:inherit;font:inherit;cursor:pointer}
@@ -86,8 +86,8 @@ body:not(.clean) .snd{top:auto;bottom:max(12px,env(safe-area-inset-bottom));righ
 <button id="snd" class="snd" aria-pressed="false" aria-label="Ton"><svg viewBox="0 0 24 24" width="22" height="22" aria-hidden="true"><path d="M4 9h4l5-4v14l-5-4H4z" fill="currentColor"/><g class="wv" style="display:none" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M16 9a4 4 0 0 1 0 6"/><path d="M18.5 6.5a7.5 7.5 0 0 1 0 11"/></g><g class="x" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M16 9l5 6M21 9l-5 6"/></g></svg><span>Ton einschalten</span></button>
 <div id="kb" class="kb" hidden role="dialog" aria-label="Klappbuch: Auftrag geben">
   <div class="kb-cols">
-    <section><h3>Wer</h3><div id="kbWer" class="kb-list"></div></section>
-    <section><h3>Tut</h3><div id="kbTut" class="kb-list"></div></section>
+    <div id="kbWer" hidden></div>
+    <section><h3 id="kbWerT">Tut</h3><div id="kbTut" class="kb-list kb-two"></div></section>
     <section><h3>Was / Wo</h3><div id="kbWo" class="kb-list"></div></section>
   </div>
   <p id="kbSatz" class="kb-satz"></p>

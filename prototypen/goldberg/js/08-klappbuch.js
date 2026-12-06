@@ -25,10 +25,12 @@ const $=id=>document.getElementById(id);
 function kbNight(){if(!settlers)return false;const tod=(settlers.clock/DAY+.08)%1;return tod>.66}
 function kbAd(){return settlers.list.filter(o=>o.kind!=='kind')}
 function kbWho(){return KB.wer==='alle'?kbAd():kbAd().filter(o=>o.name===KB.wer)}
+function kbWerT(){} /* Name und Zustand stehen schon am Siedler */
 function kbRender(){if(!settlers)return;const T=TUT[KB.tut];if(!T.wo.some(w=>w[0]===KB.wo))KB.wo=T.wo[0][0];
   const btn=(grp,val,html,on)=>`<button class="kb-o" data-g="${grp}" data-v="${val}" aria-pressed="${on}">${html}</button>`;
   const solo=KB.sel&&kbAd().includes(KB.sel); /* angetippte Person: nur sie zeigen */
   $('kbWer').innerHTML=(solo?[KB.sel]:kbAd()).map(o=>btn('wer',o.name,`${IC[o.sex]}<span>${o.name}<small>${o.sex==='w'?'Frau':'Mann'} · ${kbDoing(o)} · ${hunTxt(o)}</small></span>`,KB.wer===o.name)).join('')+(solo?'':btn('wer','alle',`${IC.alle}<span>Alle</span>`,KB.wer==='alle'));
+  kbWerT();
   $('kbTut').innerHTML=Object.entries(TUT).map(([k,v])=>btn('tut',k,`${IC[v.ic]}<span>${v.t}</span>`,KB.tut===k)).join('');
   if(KB.tut==='kombinieren'){const cnt=k=>KB.mix.filter(x=>x===k).length;$('kbWo').innerHTML=MIXABLE.filter(k=>invN(k)>0).map(k=>btn('mix',k,`<span>${ITEM[k]}<small>${invN(k)} da${cnt(k)?' · gewählt '+cnt(k):''}</small></span>`,cnt(k)>0)).join('')+(KB.mix.length?btn('mixclr','-','<span>✕ Auswahl leeren</span>',false):'')||'<span class="kb-none">Noch nichts zum Kombinieren auf Lager</span>'}
   else $('kbWo').innerHTML=T.wo.map(([k,t])=>btn('wo',k,`<span>${t}</span>`,KB.wo===k)).join('');
@@ -88,5 +90,5 @@ function orderUiTick(t){if(!settlers)return;const S=settlers;
   const o=KB.sel;if(o&&S.G.visible){if(kbRing.parent!==o.g)o.g.add(kbRing);kbRing.visible=true;kbRing.position.y=.04;kbRing.scale.setScalar(1+.08*Math.sin(t*4))}else kbRing.visible=false;
   const mk=KB.mark&&S.list.some(q=>q.order&&(q.order.ziel||q.job&&q.job.pref));kbFlag.visible=!!(mk&&S.G.visible);if(kbFlag.visible)placeAnimal({g:kbFlag},KB.mark,S.B?S.B[0].clone():startFx.B[0].clone(),0);
   const L=$('kbLbl');if(o&&S.G.visible){const [x,y,z]=scr(o,.0013);if(z<1){L.hidden=false;L.style.left=x+'px';L.style.top=y+'px';if(t-kbLT>.25){kbLT=t;L.innerHTML=`${o.name} · ${o.sex==='w'?'Frau':'Mann'}<small>${kbDoing(o)} · ${hunTxt(o)}</small>`}}else L.hidden=true}else L.hidden=true;
-  if(KB.open&&t-(KB.rT||0)>1){KB.rT=t;for(const b of $('kbWer').querySelectorAll('.kb-o')){const q=S.list.find(o=>o.name===b.dataset.v),sm=b.querySelector('small');if(q&&sm)sm.textContent=(q.sex==='w'?'Frau':'Mann')+' · '+kbDoing(q)+' · '+hunTxt(q)}
+  if(KB.open&&t-(KB.rT||0)>1){KB.rT=t;kbWerT();for(const b of $('kbWer').querySelectorAll('.kb-o')){const q=S.list.find(o=>o.name===b.dataset.v),sm=b.querySelector('small');if(q&&sm)sm.textContent=(q.sex==='w'?'Frau':'Mann')+' · '+kbDoing(q)+' · '+hunTxt(q)}
     const n=kbNight();if(n!==KB.nightShown){KB.nightShown=n;kbRender()}}}
