@@ -1468,7 +1468,7 @@ function settlerTick(dt,t){
   const S=settlers;if(!S.food){foodSetup(S);discSetup(S)}if(S.buzz)fliesTick(S,t);const tod0=(S.clock/DAY+.08)%1;S.clock+=dt*(tod0>.75?NIGHT_FF:1);
   const tod=(S.clock/DAY+.08)%1,day=Math.floor(S.clock/DAY+.08),night=tod>.75,evening=tod>.66&&!night;
   const range=Math.min(.05,.012+.007*day);
-  if(day!==S.day){S.day=day;for(const q of S.dead){q.n=Math.min(q.max,q.n+2);q.sticks.forEach((m,i)=>m.visible=i<q.n)}foodDay(S);healthDay(S)} // Totholz und Nahrung wachsen nach, Wunden entzünden sich, Vergammeltes fliegt raus
+  if(day!==S.day){S.day=day;for(const q of S.dead){q.n=Math.min(q.max,q.n+2);q.sticks.forEach((m,i)=>m.visible=i<q.n)}foodDay(S);healthDay(S);matDay(S)} // Totholz und Nahrung wachsen nach, Wunden entzünden sich, Vergammeltes fliegt raus
   // Feuer verbrennt Holz (tags glimmend 0,5 je Spielstunde, nachts 2); ohne Holz geht es aus. Flammenhöhe folgt dem Vorrat
   const hr=DAY/24;S.fuel=Math.max(0,S.fuel-dt*(night?NIGHT_FF:1)*(night?1.2:.4)/hr);
   const flT=S.fuel>0?Math.min(1.15,.35+S.fuel/4):0;nightTick(S,dt,t,tod,day,night,evening);S.fl+=(flT-S.fl)*Math.min(1,dt*.8);
@@ -1500,7 +1500,7 @@ function settlerTick(dt,t){
       else if(o.jump){ // Sprung über den Bach: Absprung, Flugbahn, Landung
         const J=o.jump;J.t+=dt;const u=Math.min(1,J.t/J.dur);o.d.copy(J.from).lerp(J.to,Math.min(1,Math.max(0,(u-.18)/.64))).normalize();moving=true;
         if(u>=1){o.f=faceOf(o.d,o.f);o.jump=null;o.jcool=1.2;if(Math.random()<.02)hurt(o,28,"sturz")}}
-      else{turnTo(o,o.tgt,Math.min(1,dt*3));const step=o.vs*(night?.00088:.00072)*carry*hf*dt,cur=sample(o.f,o.d).e,loose=(o.st==='home'||jm&&o.job.ph==='tragen')&&o.stuck>6;let ok=false;
+      else{turnTo(o,o.tgt,Math.min(1,dt*3));const step=o.vs*(night?.00088:.00072)*carry*hf*dt,cur=sample(o.f,o.d).e,loose=(o.st==='home'||jm&&o.job.ph==='tragen')&&o.stuck>6||o.stuck>1.5&&!walkable(o.d,o.f,null,step);/* steht schon im Nassen oder Steilen: hinauslassen */let ok=false;
         // schmales Wasser direkt voraus: springen statt umgehen (breite Flüsse und Tümpel werden umgangen)
         if(!(o.jcool>0)){const ahead=o.d.clone().addScaledVector(o.h,.00012).normalize(),fa=faceOf(ahead,o.f),sa=sample(fa,ahead);
           if(sa.ft>.05&&Math.abs(sa.rvf)<.09){let land=null;for(let k=2;k<=9;k++){const q=o.d.clone().addScaledVector(o.h,k*.0001).normalize(),fq=faceOf(q,o.f);if(walkable(q,fq,null,1)){if(k>=3)land=o.d.clone().addScaledVector(o.h,(k+1.2)*.0001).normalize();break}}
@@ -1511,7 +1511,7 @@ function settlerTick(dt,t){
         if(ok){moving=true;o.stuck=Math.max(0,o.stuck-dt)}else{o.stuck+=dt;o.h.applyAxisAngle(o.d,2.5);if(o.st==='walk'&&o.stuck>3){if(o.explore)S.badEdges.push({d:o.tgt.clone(),t});o.st='idle';o.tm=.5}if(jm&&o.job.ph==='gehen'&&o.stuck>3){o.job.res.bad=t;jobRelease(o.job);o.job.ph='suchen'}}
         if(o.st==='home'&&o.stuck>40&&!exploredJS(o.d)){o.d.copy(o.tgt);o.f=faceOf(o.d,o.f)}}}}
     if(o.st!=='walk')o.explore=false;
-    if(o.st==='sit'){o.d.copy(seat);o.h.copy(fire.clone().sub(seat).normalize());if(evening&&Math.random()<dt*.04)auSfx('murmur',o.d);if(o.hun>12){o.eatT=(o.eatT==null?Math.random()*2:o.eatT)-dt;if(o.eatT<=0){o.eatT=2+Math.random()*1.5;eatOne(o,S)}}} // Abendessen am Feuer
+    if(o.st==='sit'){o.d.copy(seat);o.h.copy(fire.clone().sub(seat).normalize());if(evening&&Math.random()<dt*.04)auSfx('murmur',o.d);if(evening&&!kid&&S.hints&&Math.random()<dt*.06){const ks=Object.keys(S.hints).filter(k=>mixHas(k.split('+')));if(ks.length)hint(ks[Math.floor(Math.random()*ks.length)],1,o)}/* am Feuer mit Dingen herumspielen */if(o.dur>25&&(S.inv&&S.inv.wasser>0)&&Math.random()<dt*.5){S.inv.wasser--;o.dur=Math.max(0,o.dur-40);auSfx('slurp',o.d);matShow(S)}if(o.hun>12){o.eatT=(o.eatT==null?Math.random()*2:o.eatT)-dt;if(o.eatT<=0){o.eatT=2+Math.random()*1.5;eatOne(o,S)}}} // Abendessen am Feuer
     if(o.st==='sleep'){const b=bedOf(o,S);o.d.copy(b);o.h.copy(fire.clone().sub(b).normalize())}
     // Sichtradius aufdecken
     if(!o.last||o.last.distanceTo(o.d)>SET_R*.2){fmPaint(o.d,SET_R);o.last=o.d.clone();if(o.kind!=='kind')discCheck(o,S)}
@@ -1555,16 +1555,18 @@ function settlerTick(dt,t){
     o.bend=(o.bend||0)+(jobPose(o)-(o.bend||0))*Math.min(1,dt*7);const bd=o.bend;
     if(bd>.01){L.torso.rotation.x+=.95*bd;L.head.rotation.x-=.4*bd;for(const P of [L.legL,L.legR]){P[0].rotation.x-=.55*bd;P[1].rotation.x+=1.05*bd;P[2].rotation.x-=.5*bd}
       o.body.position.y-=.2*bd;L.armR[0].rotation.x-=1.15*bd;L.armR[1].rotation.x-=.15*bd;if(o.job&&o.job.ph==='abliefern'){L.armL[0].rotation.x-=1.0*bd}}
-    const hold=!!(o.job&&o.job.load>0&&!o.job.a.direkt),fd=hold&&!!o.job.a.food;o.bundle.visible=hold&&!fd;if(o.bag)o.bag.visible=fd;
+    const hold=!!(o.job&&o.job.load>0&&!o.job.a.direkt),fd=hold&&!!(o.job.a.food||o.job.a.mat);o.bundle.visible=hold&&!fd;if(o.bag)o.bag.visible=fd;
     if(hold){o.bundle.scale.set(1,1,.6+.4*o.job.load/o.job.a.kap);if(o.job.ph!=='abliefern'){L.armL[0].rotation.x=-.2;L.armL[0].rotation.z=.38;L.armL[1].rotation.x=-1.2;L.armL[2].rotation.x=.2}}
     const jw=o.job&&o.job.ph==='arbeiten'?o.job.a.haltung:null;o.armK=(o.armK||0)+((jw&&jw!=='arm'&&jw!=='bücken'?1:0)-(o.armK||0))*Math.min(1,dt*6);const ak=o.armK;if(jw)o.lastHw=jw;
     if(ak>.01){const s=Math.sin(t*7+o.seat),hw=o.lastHw,mx=(a,b)=>a*(1-ak)+b*ak; // Pflücken: Arm in den Busch; Obst: beide Arme hoch; Graben: beide Arme scharren; Essen: Hand zum Mund
       if(hw==='hoch'){L.armR[0].rotation.x=mx(L.armR[0].rotation.x,-2.6+.18*s);L.armR[1].rotation.x=mx(L.armR[1].rotation.x,-.35);L.armL[0].rotation.x=mx(L.armL[0].rotation.x,-2.3-.18*s);L.armL[1].rotation.x=mx(L.armL[1].rotation.x,-.4);L.head.rotation.x-=.4*ak}
       else if(hw==='pflücken'){L.armR[0].rotation.x=mx(L.armR[0].rotation.x,-1.3+.22*s);L.armR[1].rotation.x=mx(L.armR[1].rotation.x,-.4-.35*Math.max(0,s))}
       else if(hw==='graben'){L.armR[0].rotation.x+=(-.3+.5*s)*ak;L.armL[0].rotation.x+=(-.3+.5*Math.sin(t*7+o.seat+1.2))*ak}
+      else if(hw==='klopfen'){L.armR[0].rotation.x=mx(L.armR[0].rotation.x,-.9+.45*Math.sin(t*11));L.armR[1].rotation.x=mx(L.armR[1].rotation.x,-.9);L.armL[0].rotation.x=mx(L.armL[0].rotation.x,-.8);L.armL[1].rotation.x=mx(L.armL[1].rotation.x,-1.0)}
       else if(hw==='trinken'){L.armR[0].rotation.x+=(-.2+.45*s)*ak;L.armR[1].rotation.x-=.6*ak}
       else if(hw==='reden'){L.armR[0].rotation.x=mx(L.armR[0].rotation.x,-.6+.3*s);L.armR[1].rotation.x=mx(L.armR[1].rotation.x,-.9);L.head.rotation.y+=.15*s*ak}
       else if(hw==='essen'){L.armR[0].rotation.x=mx(L.armR[0].rotation.x,-.9);L.armR[1].rotation.x=mx(L.armR[1].rotation.x,-1.9+.25*s)}}
+    toolHand(o,S);
     if(o.eatA>0){o.eatA-=dt;const e=Math.sin(Math.PI*Math.min(1,Math.max(0,o.eatA/.9)));L.armR[0].rotation.x-=1.0*e;L.armR[1].rotation.x-=1.4*e}
     hunMark(o,t,vis);
     // Ton-Hook Schritte: beim Fersenauftritt (Gangphase π/2), mit Last schwerer
@@ -1597,13 +1599,14 @@ const ACTIONS={
 };
 // ---------- Nahrung (Entwurf Kap. 13.2, S4): Beeren, Obst, Pilze, Wurzeln ----------
 // Jede Sorte hat eine eigene Form (Beerentraube, Apfel mit Stiel, Hut-Pilz, Wurzel) und eigene Haltung und eigenen Ton; Farbe ist nie das einzige Merkmal
-const FOOD={beeren:{t:'Beeren',satt:7},obst:{t:'Obst',satt:14},pilze:{t:'Pilze',satt:10},wurzeln:{t:'Wurzeln',satt:20}},FOODK=Object.keys(FOOD);
+const FOOD={beeren:{t:'Beeren',satt:7},obst:{t:'Obst',satt:14},pilze:{t:'Pilze',satt:10},wurzeln:{t:'Wurzeln',satt:20},brei:{t:'Brei',satt:28}},FOODK=Object.keys(FOOD);
 function itemParts(typ,store,gift){
   if(gift&&typ==='beeren')return [[.14,.14,.14,0,0,0,'#1a1020'],[.13,.13,.13,.13,.05,.02,'#1a1020'],[.04,.04,.04,.04,.06,.1,'#f4f0f4'],[.04,.04,.04,.16,.1,.08,'#f4f0f4']]; // giftig: zwei große glänzende Einzelbeeren statt Traube
   if(gift&&typ==='pilze')return [[.07,.36,.07,0,.18,0,'#ece4d0'],[.16,.04,.16,0,.26,0,'#ece4d0'],[.48,.1,.48,0,.38,0,'#9a3020'],[.07,.04,.07,.1,.44,.06,'#f4f1ea'],[.07,.04,.07,-.1,.44,-.04,'#f4f1ea'],[.07,.04,.07,.02,.45,-.13,'#f4f1ea'],[.07,.04,.07,-.06,.44,.12,'#f4f1ea']]; // giftig: hoch, flacher breiter Hut mit Punkten, Ring am Stiel
   if(typ==='beeren')return [[.09,.09,.09,0,0,0,'#2c1830'],[.08,.08,.08,.08,.03,.02,'#3a1c3c'],[.08,.08,.08,.02,.07,-.06,'#26142a'],[.03,.03,.03,.03,.05,.07,'#e0d0e0']];
   if(typ==='obst')return [[.24,.22,.24,0,0,0,'#d0a830'],[.03,.1,.03,0,.15,0,'#4a3220'],[.12,.03,.07,.07,.18,0,'#4f7a2a']];
   if(typ==='pilze')return [[.08,.24,.08,0,.12,0,'#ece4d0'],[.34,.12,.34,0,.25,0,'#8a5a30']];
+  if(typ==='brei')return [[.3,.14,.3,0,0,0,'#6a4a2a'],[.24,.06,.24,0,.06,0,'#c8a878']]; // Holzschale mit Brei
   return store?[[.08,.34,.08,0,.04,0,'#b07a3a',1.45],[.05,.16,.05,.06,.04,.14,'#9a6a30',1.0]]  // Wurzel (im Lager)
     :[[.3,.16,.3,0,.08,0,'#4a6a2a'],[.04,1.05,.04,0,.55,0,'#6a7a3a'],[.34,.07,.34,0,1.08,0,'#ece8d8'],[.22,.12,.09,.1,.14,0,'#557a30']]} // Pflanze mit weißer Dolde (Wurzel darunter)
 function foodTotal(S){let n=0;for(const k of FOODK)n+=S.food[k];return n}
@@ -1612,12 +1615,12 @@ function hunF(o){const m=Math.max(o.hun,o.dur||0);let f=m>85?.5:m>50?.8:1;if(o.m
 const NEEDS=[['hun','hungrig'],['dur','durstig'],['mud','müde'],['kalt','friert'],['angst','hat Angst'],['allein','fühlt sich allein'],['nahe','sehnt sich nach Nähe'],['krank','krank']];
 const cl=v=>Math.min(100,Math.max(0,v));
 function needInit(o,S){const r=S.rnd;if(o.hun==null)o.hun=20+r()*20;o.dur=20+r()*20;o.mud=10+r()*15;o.kalt=0;o.angst=5;o.krank=0;o.allein=10+r()*20;o.nahe=o.kind==='kind'?0:30+r()*30}
-function needTick(o,S,dt,night){const g=dt*(night?NIGHT_FF:1),sl=o.st==='sleep'||o.st==='nap',kid=o.kind==='kind',fd=o.d.distanceTo(S.fire),warm=fd<.0014&&S.fl>.1;
+function needTick(o,S,dt,night){const g=dt*(night?NIGHT_FF:1),sl=o.st==='sleep'||o.st==='nap',kid=o.kind==='kind',fd=o.d.distanceTo(S.fire),warm=fd<.0014&&(S.fl>.1||(S.wsN||0)>=2),ws=(S.wsN||0)/3;
   let nn=1;for(const q of S.list)if(q!==o){const v=q.d.distanceTo(o.d);if(v<nn)nn=v}
   o.dur=cl(o.dur+g*85/DAY*(sl?.5:1)*(kid?.6:1)); // Durst: schneller als Hunger
   o.mud=cl(o.mud+(sl?-g*(o.st==='nap'?1.6:100/(DAY*.25)*1.2):g*80/(DAY*.75)*(o.st==='sit'?.5:1))); // Müdigkeit: tagsüber steigend, Schlaf baut ab
-  o.kalt=cl(o.kalt+(night?(warm?-2:.8):-.5)*g); // Kälte: nachts fern vom Feuer oder ohne Feuer
-  o.angst=cl(o.angst+(night&&S.danger?2:nn>.006&&fd>.01?.15:-.6)*g); // Angst: Wölfe, allein weit draußen
+  o.kalt=cl(o.kalt+(night?(warm?-2:.8*(1-.6*ws)):-.5)*g); // Kälte: nachts fern vom Feuer oder ohne Feuer
+  o.angst=cl(o.angst+(night&&S.danger?2*(1-.3*ws)*(invN('speer')?.5:1):nn>.006&&fd>.01?.15:-.6*(1+ws))*g); // Angst: Wölfe, allein weit draußen
   o.allein=cl(o.allein+(nn>.004?.12:nn<.0015||o.st==='sit'||o.st==='sleep'?-.6:0)*g); // Einsamkeit: lange ohne andere
   if(!kid)o.nahe=cl(o.nahe+g*22/DAY);healthTick(o,S,g)} // Nähe: wächst langsam, erfüllt durch Zweisamkeit
 function needOk(o){return o.hun<60&&o.dur<60&&o.kalt<60&&o.angst<50&&(o.krank||0)<40}
@@ -1626,7 +1629,7 @@ function hunTxt(o){const L=NEEDS.filter(([k])=>o[k]>50).sort((a,b)=>o[b[0]]-o[a[
 function foodShow(q){q.m.geometry.setDrawRange(0,q.n*q.per);q.g.visible=q.n>0}
 function foodStore(S){for(const k of FOODK){const m=S.fs[k];m.geometry.setDrawRange(0,Math.min(10,Math.ceil(S.food[k]/2))*m.userData.per)}}
 function foodSetup(S){const B=S.B,fire=S.fire,rnd=S.rnd,ff=S.ff,mk=(geo,p)=>{const m=new THREE.Mesh(geo,animMat);m.frustumCulled=false;p.add(m);return m};
-  S.food={beeren:6,obst:3,pilze:0,wurzeln:2};S.store={};for(const k of FOODK)S.store[k]=Array.from({length:S.food[k]},()=>({d:0,g:false}));S.known={};S.srcs=[];
+  S.food={beeren:6,obst:3,pilze:0,wurzeln:2,brei:0};S.store={};for(const k of FOODK)S.store[k]=Array.from({length:S.food[k]},()=>({d:0,g:false}));S.known={};S.srcs=[];
   const geoOf=(typ,offs,store,gift)=>{const parts=[];for(const [x,y,z] of offs)for(const p of itemParts(typ,store,gift))parts.push([p[0],p[1],p[2],p[3]+x,p[4]+y,p[5]+z,p[6],p[7]]);return partsGeo(parts)};
   const add=(typ,pos,stand,offs,regen,gift)=>{const g=new THREE.Group();S.G.add(g);const m=mk(geoOf(typ,offs,false,gift),g);g.scale.setScalar(.0005);placeAnimal({g},pos,B[0].clone(),0);
     const q={typ,pos,stand,n:offs.length,max:offs.length,m,g,per:m.geometry.attributes.position.count/offs.length,resv:null,bad:-99,regen,gift:!!gift};S.srcs.push(q);return q};
@@ -1646,8 +1649,8 @@ function foodSetup(S){const B=S.B,fire=S.fire,rnd=S.rnd,ff=S.ff,mk=(geo,p)=>{con
   spot=spot||offsetDir(fire,B,-.0014,0);S.foodSpot=spot;S.foodStand=spot.clone().lerp(fire,.00045/spot.distanceTo(fire)).normalize();
   const fg=new THREE.Group();S.G.add(fg);mk(partsGeo([[1.5,.05,1.0,0,.02,0,'#56702e'],[.08,.05,1.05,0,.05,0,'#6c8a3a'],[1.1,.04,.12,0,.04,.25,'#4c6428']]),fg);S.fs={};
   const heap=i=>[Math.cos(i*2.4)*.09*Math.sqrt(i),.07+.07*Math.floor(i/4),Math.sin(i*2.4)*.09*Math.sqrt(i)];
-  [['beeren',-.38,-.2],['obst',.38,-.2],['pilze',-.38,.24],['wurzeln',.38,.24]].forEach(([k,x,z])=>{const offs=[];for(let i=0;i<10;i++){const h=heap(i);offs.push([x+h[0],h[1]-.04,z+h[2]])}const m=mk(geoOf(k,offs,true),fg);m.userData.per=m.geometry.attributes.position.count/10;S.fs[k]=m});
-  waterSetup(S);S.buzz=[];for(let i=0;i<6;i++){const m=mk(partsGeo([[.06,.05,.08,0,0,0,'#141010'],[.08,.015,.05,0,.03,0,'#d8d8d8']]),fg);m.visible=false;S.buzz.push(m)}fg.scale.setScalar(.0005*1.8);grassMat.uniforms.camp.value.set(fire.x,fire.y,fire.z,.0026);placeAnimal({g:fg},spot,fire.clone().sub(spot).normalize(),0);foodStore(S)}
+  [['beeren',-.38,-.2],['obst',.38,-.2],['pilze',-.38,.24],['wurzeln',.38,.24],['brei',0,.02]].forEach(([k,x,z])=>{const offs=[];for(let i=0;i<10;i++){const h=heap(i);offs.push([x+h[0],h[1]-.04,z+h[2]])}const m=mk(geoOf(k,offs,true),fg);m.userData.per=m.geometry.attributes.position.count/10;S.fs[k]=m});
+  waterSetup(S);matSetup(S);S.buzz=[];for(let i=0;i<6;i++){const m=mk(partsGeo([[.06,.05,.08,0,0,0,'#141010'],[.08,.015,.05,0,.03,0,'#d8d8d8']]),fg);m.visible=false;S.buzz.push(m)}fg.scale.setScalar(.0005*1.8);grassMat.uniforms.camp.value.set(fire.x,fire.y,fire.z,.0026);placeAnimal({g:fg},spot,fire.clone().sub(spot).normalize(),0);foodStore(S)}
 // Wasserstellen: Ufer des Tümpels und des Bachs, wo man knien kann
 function waterSetup(S){const F=startFx,B=S.B,ok=d=>walkable(d,faceOf(d,S.ff),null,1);S.wells=[];
   for(let k=0;k<10;k++){const a=k/10*6.283,st=offsetDir(F.pond,B,Math.cos(a)*F.pr*1.75,Math.sin(a)*F.pr*1.75);if(ok(st))S.wells.push({pos:offsetDir(F.pond,B,Math.cos(a)*F.pr*1.05,Math.sin(a)*F.pr*1.05),stand:st})}
@@ -1655,7 +1658,7 @@ function waterSetup(S){const F=startFx,B=S.B,ok=d=>walkable(d,faceOf(d,S.ff),nul
 // Nachwachsen je Spieltag: Beeren schnell, Obst langsam, Wurzeln selten
 function foodDay(S){if(!S.srcs)return;for(const q of S.srcs){if(q.n<q.max&&S.rnd()<q.regen){q.n=Math.min(q.max,q.n+Math.max(1,Math.round(q.regen)));foodShow(q)}}}
 // Essen: die reichlichste Sorte zuerst; satt macht je nach Sorte unterschiedlich
-const SHELF={beeren:2,obst:4,pilze:1,wurzeln:6}; // Tage, bis es verdirbt
+const SHELF={beeren:2,obst:4,pilze:1,wurzeln:6,brei:1}; // Tage, bis es verdirbt
 function eatOne(o,S){let k=null,best=-1;for(const c of FOODK){const a=S.store[c];if(!a.length)continue;const fresh=a.some(x=>S.day-x.d<=SHELF[c]);const v=a.length+(fresh?100:0);if(v>best){best=v;k=c}}if(!k)return false;
   const a=S.store[k];let i=a.findIndex(x=>S.day-x.d<=SHELF[k]);if(i<0)i=0;const it=a.splice(i,1)[0];S.food[k]=a.length;o.hun=Math.max(0,o.hun-FOOD[k].satt);o.eatA=.9;o.ate=k;auSfx('munch',o.d);foodStore(S);
   if(it.g){o.gift=Math.min(100,(o.gift||0)+(k==='pilze'?60:40));if(!S.known[k]){S.known[k]=true;a.splice(0,a.length,...a.filter(x=>!x.g));S.food[k]=a.length;foodStore(S);evt(o.name+' hat giftige '+FOOD[k].t+' gegessen und ist krank. Die Gruppe kennt sie jetzt und lässt sie stehen','kreuz')}else evt(o.name+' hat giftige '+FOOD[k].t+' erwischt','kreuz');auSfx('ouch',o.d)}
@@ -1669,6 +1672,10 @@ function healthTick(o,S,g){const rest=o.st==='nap'||o.st==='sleep'||o.st==='sit'
 function healthDay(S){for(const o of S.list)for(const w of o.wounds||[]){if(!w.inf&&S.day-w.day>=1&&Math.random()<.3){w.inf=true;evt('Die Wunde von '+o.name+' hat sich entzündet','kreuz')}else if(w.inf&&Math.random()<.3)w.inf=false}
   for(const k of FOODK){const a=S.store[k],n=a.length;S.store[k]=a.filter(x=>S.day-x.d<=SHELF[k]+1);S.food[k]=S.store[k].length;if(n>S.food[k])foodStore(S)}} // Vergammeltes wird weggeworfen
 function fliesTick(S,t){const bad=FOODK.some(k=>S.store[k].some(x=>S.day-x.d>SHELF[k]));S.buzz.forEach((m,i)=>{m.visible=bad;if(bad){const a=t*(3+i*.7)+i*2.1;m.position.set(Math.cos(a)*(.3+.1*i%3),.35+.15*Math.sin(t*5+i),Math.sin(a*1.3)*.3)}})}
+function toolHand(o,S){if(o.schmuck&&(!o.smM||o.smM.parent!==o.limbs.torso)){o.smM=new THREE.Mesh(partsGeo([[.07,.07,.07,-.1,.52,.13,'#f0e8d8'],[.07,.07,.07,0,.5,.15,'#f0e8d8'],[.07,.07,.07,.1,.52,.13,'#f0e8d8']]),animMat);o.smM.frustumCulled=false;o.limbs.torso.add(o.smM)}
+  const j=o.job,ar=j&&j.ph==='arbeiten'?j.a.id:null,kind=ar==='wurzeln'&&invN('grabstock')>0?'g':(ar==='feuerholz'||ar==='kombinieren')&&invN('faustkeil')>0?'k':o===S.guard&&invN('speer')>0&&o.st==='sit'?'s':null;
+  if(!kind){if(o.thM)o.thM.visible=false;return}const wr=o.limbs.armR[2];if(!o.thM||o.thM.parent!==wr||o.thK!==kind){if(o.thM&&o.thM.parent)o.thM.parent.remove(o.thM);
+    o.thM=new THREE.Mesh(partsGeo(kind==='g'?[[.05,1.0,.05,0,-.2,.05,'#7a5a36']]:kind==='s'?[[.05,1.9,.05,0,.3,.05,'#8a6a40'],[.08,.2,.06,0,1.25,.05,'#77746c']]:[[.12,.18,.08,0,-.12,.05,'#6e6a62']]),animMat);o.thM.frustumCulled=false;wr.add(o.thM);o.thK=kind}o.thM.visible=true}
 // Zeichen über dem Kopf bei starkem Hunger: leere Schale mit hellem Rand, pulsiert (Form, nicht Farbe)
 const HM_MAT=new THREE.MeshBasicMaterial({vertexColors:true,depthTest:false,transparent:true});
 const NEED_GEO={},W_='#f4f1ea',D_='#2a2018',NEED_SYM={ // Form je Bedürfnis: Schale, Tropfen, Schlafblasen, Eiskreuz, Ausrufezeichen, zwei Köpfe (einer fehlt)
@@ -1703,20 +1710,20 @@ ACTIONS.plaudern={id:'plaudern',verb:'Reden',objekt:'Gesellschaft',satz:'{wer} p
     if(!b)return null;const L=Math.max(1e-6,b.d.distanceTo(o.d));return {pos:b.d.clone(),stand:b.d.clone().lerp(o.d,Math.min(1,.0003/L)).normalize(),resv:null,who:b}},hat:()=>true,nimm:()=>true,
   wirkung(j,S,o){o.allein=Math.max(0,o.allein-55);const q=j.res&&j.res.who;if(q&&q.d.distanceTo(o.d)<.0008){q.allein=Math.max(0,q.allein-35);auSfx('murmur',q.d)}},ton:{takt:()=>'murmur',abliefern:'murmur'}};
 // Welche Sorte lohnt sich? Nächste Fundstelle, gewichtet mit Sättigung je Gang
-function foodPick(o,S,t){let best=null,bv=1e9,bq=null;for(const k of FOODK){const A=ACTIONS[k],q=A.ziel(o,S,t);if(!q)continue;const v=o.d.distanceTo(q.stand)/(.5+FOOD[k].satt*A.kap/40)*(.8+.4*Math.random());if(v<bv){bv=v;best=k;bq=q}}return best?[best,bq]:null}
+function foodPick(o,S,t){let best=null,bv=1e9,bq=null;for(const k of FOODK){const A=ACTIONS[k];if(!A)continue;const q=A.ziel(o,S,t);if(!q)continue;const v=o.d.distanceTo(q.stand)/(.5+FOOD[k].satt*A.kap/40)*(.8+.4*Math.random());if(v<bv){bv=v;best=k;bq=q}}return best?[best,bq]:null}
 function jobStart(o,aid){o.job={a:ACTIONS[aid],ph:'suchen',load:0,n:0,tm:0,res:null,arrived:false,half:false};o.st='job'}
 function jobRelease(j){if(j&&j.res){j.res.resv=null;j.res=null}}
 function jobEnd(o){jobRelease(o.job);o.job=null;o.st='idle';o.tm=.3+Math.random()*.8}
 function jobTick(o,dt,S,t){const j=o.job,A=j.a;
-  if(j.ph==='suchen'){const r=A.ziel(o,S,t);if(!r){jobEnd(o);o.tm=4;if(o.order&&(o.order.tut===A.id||o.order.tut==='nahrung'&&A.food)){if(A.food)evt(o.name+' findet keine '+A.objekt+' mehr im erkundeten Gebiet','beere');o.order=null}return}j.res=r;r.resv=o;o.tgt=r.stand;o.stuck=0;j.ph='gehen';j.arrived=false}
-  else if(j.ph==='gehen'){if(j.arrived){j.arrived=false;j.ph='arbeiten';j.tm=A.takt;j.half=false}}
-  else if(j.ph==='arbeiten'){turnTo(o,j.res.pos,Math.min(1,dt*4));j.tm-=dt;const u=1-j.tm/A.takt;
+  if(j.ph==='suchen'){const r=A.ziel(o,S,t);if(!r){jobEnd(o);o.tm=4;if(o.order&&(o.order.tut===A.id||o.order.tut==='nahrung'&&A.food||o.order.tut==='rohstoff'&&A.mat)){if(A.food)evt(o.name+' findet keine '+A.objekt+' mehr im erkundeten Gebiet','beere');o.order=null}return}j.res=r;r.resv=o;o.tgt=r.stand;o.stuck=0;j.ph='gehen';j.arrived=false}
+  else if(j.ph==='gehen'){if(j.arrived){j.arrived=false;j.ph='arbeiten';j.tk=A.takt*(A.tmul?A.tmul(o,j):1);j.tm=j.tk;j.half=false}}
+  else if(j.ph==='arbeiten'){turnTo(o,j.res.pos,Math.min(1,dt*4));j.tm-=dt;const u=1-j.tm/(j.tk||A.takt);
     if(!j.half&&u>.5){j.half=true;const gf=!!j.res.gift;if(A.nimm(j.res)){j.load++;j.n++;(j.items=j.items||[]).push(gf);auSfx(A.ton.takt(j.n),o.d);if((A.id==='feuerholz'||A.id==='beeren'||A.id==='obst')&&Math.random()<.012)hurt(o,12,'kratzer')}}
-    if(j.tm<=0){if(A.direkt&&j.load>0){A.wirkung(j,S,o);j.load=0;jobEnd(o);return}if(j.load>=A.kap||!A.hat(j.res)){jobRelease(j);if(j.load>0){j.ph='tragen';o.tgt=A.lager?A.lager(S):S.pile;o.stuck=0;j.arrived=false}else j.ph='suchen'}else{j.tm=A.takt;j.half=false}}}
+    if(j.tm<=0){if(A.direkt&&j.load>0){A.wirkung(j,S,o);j.load=0;jobEnd(o);return}if(j.load>=A.kap||!A.hat(j.res)){jobRelease(j);if(j.load>0){j.ph='tragen';o.tgt=A.lager?A.lager(S):S.pile;o.stuck=0;j.arrived=false}else j.ph='suchen'}else{j.tm=j.tk||A.takt;j.half=false}}}
   else if(j.ph==='tragen'){if(j.arrived){j.arrived=false;j.ph='abliefern';j.tm=.9;j.half=false;turnTo(o,A.ablage?A.ablage(S):A.lager?S.fire:S.pile,1)}}
   else if(j.ph==='abliefern'){j.tm-=dt;if(!j.half&&j.tm<.45){j.half=true;auSfx(A.ton.abliefern,A.ablage?A.ablage(S):A.lager?S.fire:S.pile);A.wirkung(j,S,o);j.load=0}if(j.tm<=0)jobEnd(o)}}
 // Pose der Phase: Bücken beim Aufheben und Abliefern (0..1), Haltung mit Last
-function jobPose(o){const j=o.job;if(!j)return 0;if(j.ph==='arbeiten'){const H=j.a.haltung;if(H==='hoch'||H==='essen'||H==='reden')return 0;if(H==='trinken')return .9;if(H==='pflücken')return .28;if(H==='graben')return .95;const u=1-j.tm/j.a.takt;return .35+.65*Math.pow(Math.sin(Math.PI*Math.min(1,Math.max(0,u))),.8)}
+function jobPose(o){const j=o.job;if(!j)return 0;if(j.ph==='arbeiten'){const H=j.a.haltung;if(H==='klopfen')return .45;if(H==='hoch'||H==='essen'||H==='reden')return 0;if(H==='trinken')return .9;if(H==='pflücken')return .28;if(H==='graben')return .95;const u=1-j.tm/(j.tk||j.a.takt);return .35+.65*Math.pow(Math.sin(Math.PI*Math.min(1,Math.max(0,u))),.8)}
   if(j.ph==='abliefern')return Math.sin(Math.PI*Math.min(1,Math.max(0,1-j.tm/.9)));return 0}
 // Auswahl (Prioritäten laut Entwurf Kap. 9): 1 Nacht/Ruhe (in settlerTick), 3 Gruppenbedarf Holz, 5 Erkunden
 function woodTarget(tod){return 6+10*Math.min(1,Math.max(0,(tod-.25)/.35))}
@@ -1737,6 +1744,7 @@ function chooseAction(o,S,tod,t){
   // Gruppenbedarf Nahrung: Vorrat fürs Abendessen (ca. 6 Stück je Kopf), Sammler nach Fehlmenge
   const fb=S.list.filter(q=>q.job&&q.job.a.food),ft=fb.reduce((s,q)=>s+q.job.a.kap,0),need=S.list.length*6-foodTotal(S)-ft;
   if(fb.length<Math.min(3,Math.ceil(need/5))&&tod<.6){const p=foodPick(o,S,t||0);if(p)C.push([.5+.25*U(need,0,25),'nahrung',()=>{jobStart(o,p[0]);o.job.pref=p[1]}])}
+  if(tod<.6)craftChoices(o,S,t||0,C);
   const ex=.35*(1-.7*U(o.angst,30,80));C.sort((a,b)=>b[0]-a[0]);
   if(C.length&&C[0][0]>ex){o.why=C[0][1];C[0][2]();return true}
   if(o.angst>60){o.why='angst';o.tgt=offsetDir(S.fire,S.B,(Math.random()-.5)*.002,(Math.random()-.5)*.002);o.st='walk';o.tm=15;o.stuck=0;return true} // Angst: in der Nähe des Feuers bleiben
@@ -1821,6 +1829,8 @@ const SFX={
   murmur(g,p,t){const n=3+Math.floor(Math.random()*4);let u=t;for(let i=0;i<n;i++){const d=rv(.14,.4);auTone(u,d,'triangle',rv(170,.25),rv(150,.25),g*.1,p,AU.world,.03,700);auNoise(u,d*.7,'bandpass',rv(600,.2),3,g*.05,p,AU.world,.03);u+=d+rv(.06,.6)}},
   ouch(g,p,t){auTone(t,.2,'sawtooth',rv(430,.15),rv(290,.1),Math.max(g,.2)*.12,p,AU.world,.01,1400);auTone(t+.05,.15,'sine',rv(860,.15),560,Math.max(g,.2)*.05,p,AU.world,.01)},
   found(g,p,t){auTone(t,2.6,'sine',55,52,.16,0,AU.ui,.05);for(const [f,d,k] of [[110,0,'sawtooth'],[164.8,.07,'sawtooth'],[261.6,.15,'triangle'],[329.6,.22,'triangle'],[493.9,.32,'sine']])auTone(t+d,3.2-d,k,f*rv(1,.003),f*.995,k==='sine'?.05:.06,0,AU.ui,.55,k==='sawtooth'?900:2200)}, // Entdeckung: dunkler Mehrklang (a-Moll mit None), langsam anschwellend, kein Fanfarenstoß
+  knap(g,p,t){auNoise(t,.03,'bandpass',rv(3200,.2),5,g*.6,p,AU.world);auTone(t,.06,'triangle',rv(1400,.15),rv(900,.1),g*.25,p,AU.world,.002);auNoise(t+.02,.08,'lowpass',700,.7,g*.2,p,AU.world)},
+  rip(g,p,t){const c=AU.ctx;auNoise(t,rv(.25,.2),'bandpass',rv(1800,.2),1.2,g*.35,p,AU.world,.04);auNoise(t+.05,.15,'highpass',3500,.6,g*.15,p,AU.world,.03)},
   chime(g,p,t){for(const [f,d] of [[660,0],[880,.18],[990,.36]])auTone(t+d,.9,'sine',f,f,.14,p,AU.ui,.01)},
   gull(g,p,t){const n=1+Math.floor(Math.random()*3);for(let i=0;i<n;i++)auTone(t+i*.28,.24,'sawtooth',rv(1500,.1),rv(950,.1),g*.06,p,AU.amb,.02,2400)}
 };
@@ -1886,14 +1896,17 @@ const IC={ // Symbole (Form), immer mit Text
   kind:'<svg width="22" height="22" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="7" r="3.5" fill="currentColor"/><path d="M6 21c0-5 2.5-8 6-8s6 3 6 8z" fill="currentColor"/><path d="M12 1.5l.8 1.8 1.9.2-1.4 1.3" fill="none" stroke="currentColor"/></svg>',
   w:'<svg width="22" height="22" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="9" r="5" fill="none" stroke="currentColor" stroke-width="2"/><path d="M12 14v8M8.5 18.5h7" fill="none" stroke="currentColor" stroke-width="2"/></svg>'};
 IC.kreuz='<svg width="22" height="22" viewBox="0 0 24 24" aria-hidden="true"><path d="M9 3h6v6h6v6h-6v6H9v-6H3V9h6z" fill="none" stroke="currentColor" stroke-width="2"/></svg>';
+IC.funke='<svg width="22" height="22" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 2l2 7 7 3-7 3-2 7-2-7-7-3 7-3z" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round"/></svg>';
 IC.beere='<svg width="22" height="22" viewBox="0 0 24 24" aria-hidden="true"><g fill="none" stroke="currentColor" stroke-width="2"><circle cx="8" cy="15" r="3.5"/><circle cx="15" cy="16" r="3.5"/><circle cx="11.5" cy="9.5" r="3.5"/><path d="M12 6c0-2 1-3 3-4"/></g></svg>';
 const TUT={
   feuerholz:{t:'Feuerholz sammeln',ic:'holz',ein:'sammelt Feuerholz',mehr:'sammeln Feuerholz',wo:[['naechst','Am nächsten Baum','am nächsten Baum'],['tippen','Baum antippen','an dem Baum, den du antippst']]},
   nahrung:{t:'Nahrung sammeln',ic:'beere',ein:'sammelt',mehr:'sammeln',wo:[['beeren','Beeren','Beeren'],['obst','Obst','Obst'],['pilze','Pilze','Pilze'],['wurzeln','Wurzeln','Wurzeln'],['tippen','Fundstelle antippen','Nahrung an der Stelle, die du antippst']]},
+  rohstoff:{t:'Rohstoffe sammeln',ic:'geo',ein:'sammelt',mehr:'sammeln',wo:[['stein','Steine','Steine'],['fasern','Fasern (Schilf)','Fasern']]},
+  kombinieren:{t:'Kombinieren',ic:'funke',ein:'kombiniert',mehr:'kombinieren',wo:[['mix','',''] ]},
   erkunden:{t:'Erkunden',ic:'erk',ein:'erkundet',mehr:'erkunden',wo:[['frei','Wo es noch unbekannt ist',', wo es noch unbekannt ist'],['tippen','Ort antippen','rund um den Ort, den du antippst']]},
   gehen:{t:'Hierhin gehen',ic:'gehen',ein:'geht',mehr:'gehen',wo:[['tippen','Ort antippen','zu dem Ort, den du antippst']]},
   auto:{t:'Selbst entscheiden',ic:'auto',ein:'entscheidet wieder selbst',mehr:'entscheiden wieder selbst',wo:[['-','–','']]}};
-const KB={open:false,wer:null,tut:'feuerholz',wo:'naechst',wait:false,sel:null,mark:null,msgT:0};
+const KB={mix:[],open:false,wer:null,tut:'feuerholz',wo:'naechst',wait:false,sel:null,mark:null,msgT:0};
 const $=id=>document.getElementById(id);
 function kbNight(){if(!settlers)return false;const tod=(settlers.clock/DAY+.08)%1;return tod>.66}
 function kbAd(){return settlers.list.filter(o=>o.kind!=='kind')}
@@ -1902,30 +1915,35 @@ function kbRender(){if(!settlers)return;const T=TUT[KB.tut];if(!T.wo.some(w=>w[0
   const btn=(grp,val,html,on)=>`<button class="kb-o" data-g="${grp}" data-v="${val}" aria-pressed="${on}">${html}</button>`;
   $('kbWer').innerHTML=kbAd().map(o=>btn('wer',o.name,`${IC[o.sex]}<span>${o.name}<small>${o.sex==='w'?'Frau':'Mann'} · ${kbDoing(o)} · ${hunTxt(o)}</small></span>`,KB.wer===o.name)).join('')+btn('wer','alle',`${IC.alle}<span>Alle</span>`,KB.wer==='alle');
   $('kbTut').innerHTML=Object.entries(TUT).map(([k,v])=>btn('tut',k,`${IC[v.ic]}<span>${v.t}</span>`,KB.tut===k)).join('');
-  $('kbWo').innerHTML=T.wo.map(([k,t])=>btn('wo',k,`<span>${t}</span>`,KB.wo===k)).join('');
+  if(KB.tut==='kombinieren'){const cnt=k=>KB.mix.filter(x=>x===k).length;$('kbWo').innerHTML=MIXABLE.filter(k=>invN(k)>0).map(k=>btn('mix',k,`<span>${ITEM[k]}<small>${invN(k)} da${cnt(k)?' · gewählt '+cnt(k):''}</small></span>`,cnt(k)>0)).join('')+(KB.mix.length?btn('mixclr','-','<span>✕ Auswahl leeren</span>',false):'')||'<span class="kb-none">Noch nichts zum Kombinieren auf Lager</span>'}
+  else $('kbWo').innerHTML=T.wo.map(([k,t])=>btn('wo',k,`<span>${t}</span>`,KB.wo===k)).join('');
   const alle=KB.wer==='alle',w=T.wo.find(x=>x[0]===KB.wo),night=kbNight();
-  $('kbSatz').textContent=night?'✗ Es wird dunkel: alle gehen ans Feuer. Aufträge erst wieder am Morgen.':'„'+(alle?'Alle':KB.wer)+' '+(alle?T.mehr:T.ein)+(w[2]?(w[2][0]===','?'':' ')+w[2]:'')+'.“';
-  $('kbOk').disabled=night;$('kbOk').textContent=night?'✗ Nicht möglich':KB.wo==='tippen'?'✓ Weiter: Ziel antippen':'✓ Auftrag erteilen'}
+  const mixT=KB.tut==='kombinieren',wer=alle?kbAd()[0].name:KB.wer;
+  $('kbSatz').textContent=night?'✗ Es wird dunkel: alle gehen ans Feuer. Aufträge erst wieder am Morgen.':mixT?(KB.mix.length?'„'+wer+' kombiniert '+KB.mix.map(k=>ITEM[k]).join(' + ')+'.“':'Wähle zwei oder drei Dinge aus der Ablage oder dem Vorrat.'):'„'+(alle?'Alle':KB.wer)+' '+(alle?T.mehr:T.ein)+(w[2]?(w[2][0]===','?'':' ')+w[2]:'')+'.“';
+  const mixOk=!mixT||KB.mix.length>=2;$('kbOk').disabled=night||!mixOk;$('kbOk').textContent=night?'✗ Nicht möglich':!mixOk?'Zwei oder drei Dinge wählen':KB.wo==='tippen'?'✓ Weiter: Ziel antippen':'✓ Auftrag erteilen'}
 function kbDoing(o){const T=settlers&&settlers.tryst;if(T&&(o===T.m||o===T.w))return 'zu zweit unter dem Fell';if(o.st==='sleep')return 'schläft';if(o.st==='nap')return (o.krank||0)>35?'liegt und erholt sich':'ruht sich aus';if(o.st==='sit')return o.eatA>0?'isst am Feuer':o===settlers.guard&&kbNight()?'hält Wache':'sitzt am Feuer';if(o.st==='home')return 'geht zum Feuer';const j=o.job,O=o.order;
-  if(j&&j.a.id==='nachlegen')return 'legt Holz nach';if(j&&j.a.id==='essen')return 'geht essen';if(j&&j.a.id==='trinken')return j.ph==='arbeiten'?'trinkt':'geht trinken';if(j&&j.a.id==='plaudern')return j.ph==='arbeiten'?'plaudert':'geht zu jemandem';if(j&&j.a.food)return j.a.doing[j.ph==='tragen'||j.ph==='abliefern'?2:j.ph==='arbeiten'?1:0]+(j.load?' ('+j.load+'/'+j.a.kap+')':'');if(j)return (j.ph==='tragen'||j.ph==='abliefern'?'bringt Holz zum Feuer':j.ph==='arbeiten'?'hebt Äste auf':'holt Feuerholz')+(j.load?' ('+j.load+'/'+j.a.kap+')':'');
+  if(j&&j.a.id==='nachlegen')return 'legt Holz nach';if(j&&j.a.id==='essen')return 'geht essen';if(j&&j.a.id==='kombinieren')return j.ph==='arbeiten'?'probiert: '+j.mix.map(k=>ITEM[k]).join(' + '):'setzt sich ans Feuer';if(j&&j.a.mat)return j.a.doing[j.ph==='tragen'||j.ph==='abliefern'?2:j.ph==='arbeiten'?1:0]+(j.load?' ('+j.load+'/'+j.a.kap+')':'');if(j&&j.a.id==='trinken')return j.ph==='arbeiten'?'trinkt':'geht trinken';if(j&&j.a.id==='plaudern')return j.ph==='arbeiten'?'plaudert':'geht zu jemandem';if(j&&j.a.food)return j.a.doing[j.ph==='tragen'||j.ph==='abliefern'?2:j.ph==='arbeiten'?1:0]+(j.load?' ('+j.load+'/'+j.a.kap+')':'');if(j)return (j.ph==='tragen'||j.ph==='abliefern'?'bringt Holz zum Feuer':j.ph==='arbeiten'?'hebt Äste auf':'holt Feuerholz')+(j.load?' ('+j.load+'/'+j.a.kap+')':'');
   if(O&&O.tut==='gehen')return O.arr?'wartet dort':'geht zum Ziel';if(O&&O.tut==='erkunden')return 'erkundet (Auftrag)';return 'erkundet'}
 function kbOpen(o){KB.open=true;KB.wer=o?o.name:KB.wer||settlers.list[0].name;KB.sel=o||KB.sel;$('kb').hidden=false;$('kbHint').hidden=true;KB.wait=false;kbRender()}
 function kbClose(){KB.open=false;KB.wait=false;$('kb').hidden=true;$('kbHint').hidden=true}
 function kbHint(t){$('kbHintT').textContent=t;$('kbHint').hidden=false;$('kb').hidden=true}
-$('kb').addEventListener('click',e=>{const b=e.target.closest('.kb-o');if(!b)return;KB[b.dataset.g]=b.dataset.v;if(b.dataset.g==='wer'){const o=settlers.list.find(q=>q.name===b.dataset.v);if(o)KB.sel=o}kbRender();auSfx&&AU.ctx&&SFX.crackle(.25,0,AU.ctx.currentTime)});
+$('kb').addEventListener('click',e=>{const b=e.target.closest('.kb-o');if(!b)return;const g=b.dataset.g,v=b.dataset.v;
+  if(g==='mix'){if(KB.mix.length<3&&KB.mix.filter(x=>x===v).length<invN(v))KB.mix.push(v);kbRender();if(AU.ctx)SFX.knap(.3,0,AU.ctx.currentTime);return}if(g==='mixclr'){KB.mix=[];kbRender();return}if(g==='tut')KB.mix=[];KB[g]=v;if(b.dataset.g==='wer'){const o=settlers.list.find(q=>q.name===b.dataset.v);if(o)KB.sel=o}kbRender();auSfx&&AU.ctx&&SFX.crackle(.25,0,AU.ctx.currentTime)});
 $('kbNo').onclick=kbClose;$('kbHintX').onclick=()=>{KB.wait=false;$('kbHint').hidden=true;kbOpen(null)};
 $('kbOk').onclick=()=>{if(kbNight())return;if(KB.wo==='tippen'){KB.wait=true;kbHint(KB.tut==='feuerholz'?'Tippe auf einen Baum mit Ästen am Boden':KB.tut==='nahrung'?'Tippe auf einen Beerenbusch, einen Obstbaum, Pilze oder eine Pflanze mit weißer Dolde (Wurzel)':'Tippe auf den Ort, wohin '+(KB.wer==='alle'?'alle gehen sollen':KB.wer+' gehen soll'))}else{kbGive(null,null);kbClose()}};
 for(const id of ['kb','kbHint'])for(const ev of ['pointerdown','touchend','wheel'])$(id).addEventListener(ev,e=>e.stopPropagation(),{passive:true});
 // Befehl an die Siedler übergeben. Wer Holz trägt, bringt es erst zum Stapel (Entwurf Kap. 8)
 function kbGive(ziel,tree){const S=settlers;for(const o of kbWho()){
   if(KB.tut==='auto'){o.order=null;continue}
-  const O={tut:KB.tut,ziel:ziel&&ziel.clone(),tree,arr:false,tries:0,typ:KB.tut==='nahrung'?(tree?tree.typ:KB.wo):null};
+  if(KB.tut==='kombinieren'){if(o!==kbWho()[0])continue;if(o.job)jobEnd(o);if(o.st==='walk')o.st='idle';if(!mixStart(o,KB.mix))evt('Das ist nicht mehr alles da','frage');o.order=null;KB.mix=[];continue}
+  const O={tut:KB.tut,ziel:ziel&&ziel.clone(),tree,arr:false,tries:0,typ:KB.tut==='nahrung'||KB.tut==='rohstoff'?(tree?tree.typ:KB.wo):null};
   if(o.job){if(o.job.load>0&&KB.tut!=='feuerholz'){jobRelease(o.job);if(o.job.ph!=='abliefern'){o.job.ph='tragen';o.tgt=o.job.a.lager?o.job.a.lager(S):S.pile;o.stuck=0;o.job.arrived=false}}else if(KB.tut!=='feuerholz'||tree)jobEnd(o);else{o.order=O;continue}}
   if(o.st==='walk'){o.st='idle'}o.tm=0;o.order=O}
   KB.mark=ziel?ziel.clone():tree?tree.pos.clone():null;KB.markT=performance.now()/1000;if(AU.ctx)SFX.thud(.25,0,AU.ctx.currentTime)}
 // Ausführung je Siedler (aus settlerTick, wenn der Siedler frei ist)
 function orderStep(o,S,t){const O=o.order;
   if(O.tut==='feuerholz'){if(!o.job){jobStart(o,'feuerholz');o.job.pref=O.tree;O.tree=null}return true}
+  if(O.tut==='rohstoff'){if(!o.job){jobStart(o,O.typ)}return true}
   if(O.tut==='nahrung'){if(!o.job){jobStart(o,O.typ);o.job.pref=O.tree;O.tree=null}return true}
   if(O.tut==='gehen'||O.tut==='erkunden'&&O.ziel){
     if(!O.arr){if(o.d.distanceTo(O.ziel)<(O.tut==='gehen'?.0005:.0009)){O.arr=true;if(O.tut==='gehen'){o.tm=20;return true}}
@@ -1957,6 +1975,83 @@ function orderUiTick(t){if(!settlers)return;const S=settlers;
   const L=$('kbLbl');if(o&&S.G.visible){const [x,y,z]=scr(o,.0013);if(z<1){L.hidden=false;L.style.left=x+'px';L.style.top=y+'px';if(t-kbLT>.25){kbLT=t;L.innerHTML=`${o.name} · ${o.sex==='w'?'Frau':'Mann'}<small>${kbDoing(o)} · ${hunTxt(o)}</small>`}}else L.hidden=true}else L.hidden=true;
   if(KB.open&&t-(KB.rT||0)>1){KB.rT=t;for(const b of $('kbWer').querySelectorAll('.kb-o')){const q=S.list.find(o=>o.name===b.dataset.v),sm=b.querySelector('small');if(q&&sm)sm.textContent=(q.sex==='w'?'Frau':'Mann')+' · '+kbDoing(q)+' · '+hunTxt(q)}
     const n=kbNight();if(n!==KB.nightShown){KB.nightShown=n;kbRender()}}}
+// ---------- Rohstoffe und Kombinieren (frei): bis zu drei Dinge zusammen probieren; Bekanntes stellt die Gruppe danach selbst her ----------
+const ITEM={holz:'Holz',stein:'Stein',fasern:'Fasern',schnur:'Schnur',faustkeil:'Faustkeil',grabstock:'Grabstock',beutel:'Beutel',speer:'Speer',schmuck:'Kette',wasser:'Wasser',beeren:'Beeren',obst:'Obst',pilze:'Pilze',wurzeln:'Wurzeln',brei:'Brei'};
+const MIXABLE=['holz','stein','fasern','schnur','faustkeil','grabstock','beutel','speer','beeren','obst','pilze','wurzeln'];
+// Rezepte: Schlüssel = sortierte Zutaten. keep = bleibt erhalten (Werkzeug), bau = Abschnitt am Lager
+const REZ={'stein+stein':{r:'faustkeil',t:'Faustkeil',keep:[]},'faustkeil+holz':{r:'grabstock',t:'Grabstock',keep:['faustkeil']},'fasern+fasern':{r:'schnur',t:'Schnur',keep:[]},
+  'fasern+fasern+schnur':{r:'beutel',t:'Beutel',keep:[]},'holz+schnur+stein':{r:'speer',t:'Speer',keep:[]},'faustkeil+holz+schnur':{r:'speer',t:'Speer',keep:['faustkeil']},
+  'fasern+holz':{r:'windschirm',t:'Windschirm',keep:[],bau:true},'holz+schnur':{r:'windschirm',t:'Windschirm',keep:[],bau:true},'fasern+stein':{r:'schmuck',t:'Kette',keep:[]},
+  'beeren+wurzeln':{r:'brei',t:'Brei',keep:[]},'beeren+obst':{r:'brei',t:'Brei',keep:[]},'obst+wurzeln':{r:'brei',t:'Brei',keep:[]},'pilze+wurzeln':{r:'brei',t:'Brei',keep:[]}};
+const NIX=['Es hält nicht zusammen','Ein hübsches Muster, sonst nichts','Das passt nicht zusammen','Nichts Brauchbares dabei','Sieht lustig aus, nützt aber nichts'];
+function invN(k){const S=settlers;if(!S)return 0;if(k==='holz')return Math.floor(S.wood);if(FOOD[k])return S.food[k]||0;return (S.inv&&S.inv[k])||0}
+function invAdd(k,n){const S=settlers;if(k==='holz'){S.wood=Math.max(0,S.wood+n);return}
+  if(FOOD[k]){const a=S.store[k];if(n>0)for(let i=0;i<n;i++)a.push({d:S.day,g:false});else for(let i=0;i<-n&&a.length;i++){const j=a.findIndex(x=>!x.g);a.splice(j<0?0:j,1)}S.food[k]=a.length;foodStore(S);return}
+  S.inv[k]=Math.max(0,(S.inv[k]||0)+n);matShow(S)}
+function mixKey(m){return m.slice().sort().join('+')}
+function mixHas(m){const c={};for(const k of m)c[k]=(c[k]||0)+1;return Object.entries(c).every(([k,n])=>invN(k)>=n)}
+function mixDone(o,m,S){const key=mixKey(m),R=REZ[key];
+  if(!R){const lose=m.filter(k=>FOOD[k]);for(const k of m)if(!lose.includes(k))invAdd(k,1);const t=NIX[Math.floor(Math.random()*NIX.length)];evt(o.name+': '+m.map(k=>ITEM[k]).join(' + ')+' → '+t+(lose.length?' (das Essen ist hin)':''),'frage');auSfx('rustle',o.d);return}
+  for(const k of R.keep)invAdd(k,1);
+  if(R.bau){if((S.wsN||0)<3){S.wsN=(S.wsN||0)+1;wsShow(S)}else evt(o.name+': Der '+R.t+' ist schon fertig','frage')}else if(R.r==='schmuck'){o.schmuck=true;o.allein=0;o.angst=0;invAdd('schmuck',1)}else invAdd(R.r,1);
+  if(!S.rez.has(key)){const first=![...S.rez].some(k=>REZ[k].r===R.r);S.rez.add(key);if(first)discover('k:'+R.r,'funke','Neue Erkenntnis: '+R.t,o.name+' hat '+m.map(k=>ITEM[k]).join(' + ')+' kombiniert',o.d)}
+  else auSfx('plop',o.d)}
+// Erkenntnis durch Tun: Hinweise sammeln, bei der Schwelle probiert der Siedler die Kombination selbst (Entwurf Wissenssystem, Kap. 4)
+const HINT={'stein+stein':{th:6},'faustkeil+holz':{th:5,req:'faustkeil'},'fasern+fasern':{th:6},'fasern+fasern+schnur':{th:6,req:'schnur'},'fasern+holz':{th:5},'holz+schnur+stein':{th:6,req:'schnur'},'beeren+wurzeln':{th:7}};
+function hint(key,v,o){const S=settlers,H=S.hints[key];if(!H||S.rez.has(key)||H.try)return;if(HINT[key].req&&!invN(HINT[key].req)&&!S.rez.has(Object.keys(REZ).find(k=>REZ[k].r===HINT[key].req)))return;
+  H.h+=v;if(!H.ahn&&H.h>=H.th*.5){H.ahn=true;evt(o.name+' '+['dreht nachdenklich etwas in den Händen','grübelt am Feuer','probiert etwas aus, gibt dann auf'][Math.floor(Math.random()*3)],'frage')}
+  if(H.h>=H.th)H.try=o}
+function matSetup(S){const B=S.B,F=startFx,rnd=S.rnd,ff=S.ff,ok=d=>walkable(d,faceOf(d,ff),null,1),mk=(geo,p)=>{const m=new THREE.Mesh(geo,animMat);m.frustumCulled=false;p.add(m);return m};
+  S.inv={stein:0,fasern:0,schnur:0,faustkeil:0,grabstock:0,beutel:0,speer:0,schmuck:0,wasser:0};S.rez=new Set();S.hints={};for(const k in HINT)S.hints[k]={h:0,th:HINT[k].th*(.7+.6*rnd()),ahn:false,try:null};S.mats=[];
+  const P={stein:[[.16,.07,.12,0,0,0,'#8a8780'],[.12,.06,.1,.14,0,.06,'#a29e95'],[.1,.05,.09,-.06,0,.13,'#77746c']],fasern:[[.04,.7,.04,0,.35,0,'#9aa860'],[.04,.62,.04,.06,.31,.03,'#b4b878'],[.04,.66,.04,-.05,.33,-.02,'#8a9a50'],[.04,.58,.04,.02,.29,-.07,'#a8b068']]};
+  const add=(typ,pos,stand,n)=>{const g=new THREE.Group();S.G.add(g);const offs=[];for(let i=0;i<n;i++)offs.push([(rnd()-.5)*.6,0,(rnd()-.5)*.6]);const parts=[];for(const [x,y,z] of offs)for(const p of P[typ])parts.push([p[0],p[1],p[2],p[3]+x,p[4]+y,p[5]+z,p[6]]);
+    const m=mk(partsGeo(parts),g);g.scale.setScalar(.0005);placeAnimal({g},pos,B[0].clone(),0);S.mats.push({typ,pos,stand,n,max:n,m,g,per:m.geometry.attributes.position.count/n,resv:null,bad:-99})};
+  for(let i=2;i<F.pts.length&&S.mats.filter(q=>q.typ==='stein').length<10;i+=7){const p=F.pts[i];for(let k=0;k<8;k++){const a=rnd()*6.283,d=offsetDir(p,B,Math.cos(a)*.00032,Math.sin(a)*.00032);if(ok(d)&&Math.abs(streamDist(d))>.00016){add('stein',d,d,4+Math.floor(rnd()*3));break}}}
+  for(let k=0;k<12;k++){const a=k/12*6.283+rnd()*.3,d=offsetDir(F.pond,B,Math.cos(a)*F.pr*1.55,Math.sin(a)*F.pr*1.55);if(ok(d)&&rnd()<.6)add('fasern',d,d,4+Math.floor(rnd()*3))}
+  for(let i=4;i<F.pts.length&&S.mats.filter(q=>q.typ==='fasern').length<12;i+=9){const p=F.pts[i];const a=rnd()*6.283,d=offsetDir(p,B,Math.cos(a)*.0004,Math.sin(a)*.0004);if(ok(d)&&Math.abs(streamDist(d))>.00018)add('fasern',d,d,4)}
+  // Ablage neben dem Holzstapel: Steine, Fasern, Schnur, Werkzeuge, Beutel mit Wasser (je eigene Form)
+  const mg=new THREE.Group();S.G.add(mg);S.mg={};const side=offsetDir(S.pile,B,0,.00055);
+  const L={stein:[P.stein[0],-.5,0,.18],fasern:[[.05,.05,.7,0,.03,0,'#a8b068'],-.15,0,.08],schnur:[[.24,.06,.24,0,.03,0,'#b8a878'],.15,-.3,.08],faustkeil:[[.16,.08,.24,0,.04,0,'#6e6a62'],.45,-.3,.2],grabstock:[[.05,.05,1.1,0,.03,0,'#7a5a36'],.2,.35,.1],
+    speer:[[.05,.05,1.5,0,.03,0,'#8a6a40'],-.1,.6,.1],beutel:[[.26,.22,.22,0,.11,0,'#7a5a3a'],.6,.15,.3],wasser:[[.22,.26,.2,0,.13,0,'#5a4a36'],.9,-.1,.26],schmuck:[[.08,.08,.08,0,.04,0,'#f0e8d8'],.9,.4,.1]};
+  for(const [k,[p,x,z,dx]] of Object.entries(L)){const parts=[];for(let i=0;i<6;i++)parts.push([p[0],p[1],p[2],x+(i%3)*dx*.9,p[4]+Math.floor(i/3)*p[1],z+Math.floor(i/3)*.12,p[6]]);const m=mk(partsGeo(parts),mg);m.userData.per=m.geometry.attributes.position.count/6;S.mg[k]=m}
+  mg.scale.setScalar(.0005*1.3);placeAnimal({g:mg},side,S.fire.clone().sub(side).normalize(),0);matShow(S);
+  // Windschirm: drei Abschnitte im Bogen hinter den Schlafplätzen (schräge Stangen, Fasermatten)
+  const wg=new THREE.Group();S.G.add(wg);const parts=[];const a0=Math.atan2(S.pile.clone().sub(S.fire).dot(B[1]),S.pile.clone().sub(S.fire).dot(B[0]))+Math.PI*.5;
+  for(let sct=0;sct<3;sct++)for(let i=0;i<4;i++){const a=a0+(sct*4+i-5.5)*.16,R=3.3,x=Math.cos(a)*R,z=Math.sin(a)*R;parts.push([.08,1.5,.08,x,.6,z,'#6a4a2c',-.5],[.6,.9,.08,x,.55,z,'#8a9a58',-.5])}
+  const wm=mk(partsGeo(parts.map(p=>p)),wg);wm.userData.per=wm.geometry.attributes.position.count/3;S.wsM=wm;S.wsA=a0;
+  // Stangen zum Feuer neigen: jede Stange einzeln ausrichten ist teuer; stattdessen kippt die ganze Gruppe nicht, die Neigung steckt in rotX (in Richtung lokaler z). Reicht als Blockout.
+  wg.scale.setScalar(.0005*1.6);placeAnimal({g:wg},S.fire,B[0].clone(),0);S.wsN=0;wsShow(S)}
+function matShow(S){if(!S.mg)return;for(const k in S.mg){const m=S.mg[k];m.geometry.setDrawRange(0,Math.min(6,invN(k)>0?Math.ceil(invN(k)/(k==='stein'||k==='fasern'?2:1)):0)*m.userData.per)}}
+function wsShow(S){S.wsM.geometry.setDrawRange(0,(S.wsN||0)*S.wsM.userData.per)}
+function matDay(S){for(const q of S.mats||[])if(q.n<q.max){q.n=Math.min(q.max,q.n+1);q.m.geometry.setDrawRange(0,q.n*q.per);q.g.visible=true}}
+for(const [id,c] of Object.entries({stein:{takt:1,kap:4,haltung:'bücken',ton:'knap',doing:['geht zu Steinen','sammelt Steine','bringt Steine zum Lager']},fasern:{takt:1.3,kap:4,haltung:'pflücken',ton:'rip',doing:['geht zu Schilf','rupft Fasern','bringt Fasern zum Lager']}}))
+  ACTIONS[id]={id,mat:true,verb:'Sammeln',objekt:ITEM[id],satz:'{wer} sammelt '+ITEM[id],takt:c.takt,kap:c.kap,tempo:.95,haltung:c.haltung,doing:c.doing,
+    ziel(o,S,t){const P=o.job&&o.job.pref;if(P&&P.n>0&&!P.resv&&P.typ===id)return P;let best=null,bv=1e9;for(const q of S.mats){if(q.typ!==id||q.n<=0||q.resv||t-q.bad<30)continue;if(fmAt(q.pos)<.5&&!exploredJS(q.pos))continue;const v=o.d.distanceTo(q.stand)+.5*q.stand.distanceTo(S.fire);if(v<bv){bv=v;best=q}}return best},
+    hat:q=>q.n>0,nimm(q){if(q.n<=0)return false;q.n--;q.m.geometry.setDrawRange(0,q.n*q.per);q.g.visible=q.n>0;return true},lager:S=>S.pileSpot.stand,ablage:S=>S.pile,
+    wirkung(j,S,o){invAdd(id,j.load);hint(id==='stein'?'stein+stein':'fasern+fasern',j.load*.6,o);if(id==='fasern')hint('fasern+holz',.3,o)},ton:{takt:()=>c.ton,abliefern:'plop'}};
+// Wasser holen (mit Beutel): am Ufer füllen, ans Lager bringen; abends trinkt man dort
+ACTIONS.wasser={id:'wasser',mat:true,verb:'Holen',objekt:'Wasser',satz:'{wer} holt Wasser',takt:.8,kap:3,tempo:.9,haltung:'trinken',doing:['geht Wasser holen','füllt den Beutel','bringt Wasser zum Lager'],
+  ziel(o,S){let b=null,bd=1e9;for(const w of S.wells){const v=o.d.distanceTo(w.stand);if(v<bd){bd=v;b=w}}return b?{pos:b.pos,stand:b.stand,resv:null,n:9}:null},hat:()=>true,nimm:()=>true,lager:S=>S.foodStand,ablage:S=>S.foodSpot,
+  wirkung(j,S){invAdd('wasser',j.load)},ton:{takt:()=>'blub',abliefern:'plop'}};
+// Kombinieren am Feuer: Zutaten werden beim Start genommen; Ergebnis am Ende (klopfen, schaben)
+ACTIONS.kombinieren={id:'kombinieren',verb:'Kombinieren',objekt:'Dinge',satz:'{wer} probiert etwas aus',takt:6,kap:1,tempo:1,haltung:'klopfen',direkt:true,
+  tmul:(o,j)=>j.mix&&j.mix.length>2?1.4:1,ziel(o,S){const k=S.list.indexOf(o),a=k*1.3+.4,st=offsetDir(S.fire,S.B,Math.cos(a)*.0006,Math.sin(a)*.0006);return {pos:S.fire,stand:st,resv:null}},hat:()=>true,nimm:()=>true,
+  wirkung(j,S,o){mixDone(o,j.mix,S)},ton:{takt:()=>'knap',abliefern:'knap'}};
+function mixStart(o,m){if(!mixHas(m))return false;for(const k of m)invAdd(k,-1);jobStart(o,'kombinieren');o.job.mix=m.slice();return true}
+// Werkzeuge beschleunigen: Faustkeil (Äste brechen), Grabstock (Wurzeln)
+ACTIONS.feuerholz.tmul=()=>invN('faustkeil')>0?.7:1;ACTIONS.wurzeln.tmul=()=>invN('grabstock')>0?.5:1;
+// Eigeninitiative: Rohstoffe sammeln, Bekanntes nachbauen, gereifte Ideen ausprobieren
+function craftChoices(o,S,t,C){if(!S.inv)return;const busy=k=>S.list.some(q=>q.job&&(q.job.a.id===k));
+  for(const k in S.hints){const H=S.hints[k];if(H.try===o&&!busy('kombinieren')){const m=k.split('+');if(mixHas(m))C.push([.7,'idee',()=>{mixStart(o,m);H.try=null}]);else{const need=m.find(x=>invN(x)<m.filter(y=>y===x).length);if(need==='stein'||need==='fasern')C.push([.5,'rohstoff',()=>jobStart(o,need)])}}}
+  if(invN('stein')<6&&!busy('stein'))C.push([.38+(S.rez.has('stein+stein')&&invN('faustkeil')<2?.1:0),'rohstoff',()=>jobStart(o,'stein')]);
+  if(invN('fasern')<6&&!busy('fasern'))C.push([.37,'rohstoff',()=>jobStart(o,'fasern')]);
+  const want=[['stein+stein',()=>invN('faustkeil')<2],['fasern+fasern',()=>invN('schnur')<2],['faustkeil+holz',()=>invN('grabstock')<2&&S.wood>8],['fasern+fasern+schnur',()=>invN('beutel')<1],['fasern+holz',()=>(S.wsN||0)<3&&S.wood>10],['holz+schnur+stein',()=>invN('speer')<1&&S.wood>8]];
+  for(const [k,f] of want)if(S.rez.has(k)&&f()&&mixHas(k.split('+'))&&!busy('kombinieren')){C.push([.48,'herstellen',()=>mixStart(o,k.split('+'))]);break}
+  if(invN('beutel')>0&&invN('wasser')<S.list.length*1.5&&!busy('wasser'))C.push([.46,'wasser',()=>jobStart(o,'wasser')])}
+// Hinweise aus dem Alltag
+const _wN=ACTIONS.wurzeln.wirkung;ACTIONS.wurzeln.wirkung=function(j,S,o){_wN.call(this,j,S,o);hint('faustkeil+holz',j.load*.6,o);hint('beeren+wurzeln',.4,o)};
+const _fN=ACTIONS.feuerholz.wirkung;ACTIONS.feuerholz.wirkung=function(j,S,o){_fN.call(this,j,S,o);hint('fasern+holz',.25,o);hint('holz+schnur+stein',.2,o)};
+const _tN=ACTIONS.trinken.wirkung;ACTIONS.trinken.wirkung=function(j,S,o){_tN.call(this,j,S,o);hint('fasern+fasern+schnur',.5,o)};
 // ---------- Antippen von Dingen: Name kurz anzeigen, dazu Nutzungs-Etiketten (Symbol + Text) ----------
 IC.wasser='<svg width="22" height="22" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3c3 4.5 6 8 6 11a6 6 0 0 1-12 0c0-3 3-6.5 6-11z" fill="none" stroke="currentColor" stroke-width="2"/></svg>';
 IC.frage='<svg width="22" height="22" viewBox="0 0 24 24" aria-hidden="true"><path d="M8.5 9a3.5 3.5 0 1 1 5 3.2c-1 .5-1.5 1.2-1.5 2.3V16" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"/><circle cx="12" cy="20" r="1.4" fill="currentColor"/></svg>';
@@ -1972,6 +2067,9 @@ function objFind(d){const S=settlers,C=[],add=(p,r,f)=>{const v=p.distanceTo(d);
     if(q.gift)return kn?[q.typ==='pilze'?'Giftpilze':'Giftbeeren',['giftig'],lft]:[q.typ==='pilze'?'Pilze mit Punkten':'Busch mit großen Beeren',['unbekannt'],'noch nie probiert · '+lft];
     return [{beeren:'Beerenbusch',obst:'Obstbaum',pilze:'Speisepilze',wurzeln:'Wurzelpflanze'}[q.typ],['nahrung'],lft]});
   for(const q of S.dead)add(q.tree.d,.0006,()=>['Baum mit Totholz',['brennholz'],q.n+' Äste am Boden']);
+  for(const q of S.mats||[])add(q.pos,.0004,()=>[q.typ==='stein'?'Kiesel am Ufer':'Schilf',['rohstoff'],q.n>0?q.n+' übrig, kommt nach':'leer, kommt nach']);
+  if(S.mg)add(offsetDir(S.pile,S.B,0,.00055),.0005,()=>['Ablage',['rohstoff','vorrat'],Object.keys(S.mg).filter(k=>invN(k)>0).map(k=>ITEM[k]+' '+invN(k)).join(', ')||'leer']);
+  if(S.wsN)add(offsetDir(S.fire,S.B,Math.cos(S.wsA)*.0026,Math.sin(S.wsA)*.0026),.0012,()=>['Windschirm',['feuer'],S.wsN+' von 3 Abschnitten']);
   for(const tr of startProps.trees)add(tr.d,tr.k===7?.0004:.0005,()=>tr.k===7?['Busch',[],'']:[tr.k===1?'Nadelbaum':'Laubbaum',[],'Holz zum Bauen (später)']);
   for(const r of startProps.obst)if(r.r>.0003&&!startProps.trees.some(tr=>tr.d===r.d))add(r.d,r.r+.0002,()=>[r.r>.0008?'Riesiger Felsbrocken':'Felsbrocken',['rohstoff'],'Stein für Werkzeuge (später)']);
   if(fauna)for(const a of fauna.list)if(a.d)add(a.d,.0006,()=>[{deer:'Hirsch',rabbit:'Kaninchen'}[a.type]||'Tier',['wild'],'Jagd kommt später']);
@@ -2067,7 +2165,7 @@ function spawnChild(S,mother,father){const sex=S.rnd()<.5?'m':'w',name=KIDN[(S.k
   Object.assign(o,{d:offsetDir(mother.d,S.B,.0002,0),st:'idle',tm:1,seat:S.rnd()*6.283,sex,name,kind:'kind',mother,father,born:S.day,hun:20});S.list.push(o);S.beds=null;
   evt('Ein Kind wird geboren: '+name+' ('+(sex==='w'?'Mädchen':'Junge')+'), Kind von '+mother.name+' und '+father.name,'kind');auSfx('chime',mother.d)}
 function growUp(S,o){const n=S.build(o.sex,'#4a3020',S.tun[S.list.indexOf(o.mother)%5]||'#8a5a3a',false);S.G.remove(o.g);
-  Object.assign(o,{g:n.g,body:n.body,limbs:n.limbs,bundle:n.bundle,bag:n.bag,kind:'adult'});o.hm=null;o.g.scale.setScalar(.0005*.95);S.beds=null;evt(o.name+' ist erwachsen und hilft jetzt mit','alle')}
+  Object.assign(o,{g:n.g,body:n.body,limbs:n.limbs,bundle:n.bundle,bag:n.bag,kind:'adult'});o.hm=null;o.thM=null;o.smM=null;o.g.scale.setScalar(.0005*.95);S.beds=null;evt(o.name+' ist erwachsen und hilft jetzt mit','alle')}
 function nightTick(S,dt,t,tod,day,night,evening){if(!S.wolves)nightSetup(S);
   // Wache: jede Nacht ein anderer Erwachsener
   const ad=S.list.filter(q=>q.kind!=='kind');if(S.guardDay!==day){S.guardDay=day;S.guard=ad[day%ad.length];S.beds=null}
@@ -2078,7 +2176,7 @@ function nightTick(S,dt,t,tod,day,night,evening){if(!S.wolves)nightSetup(S);
   if(!night&&!evening)for(const w of S.list)if(w.due&&w.due<=day){spawnChild(S,w,w.dueF);w.due=0}
   for(const o of S.list)if(o.kind==='kind'){const age=day-o.born;o.g.scale.setScalar(.0005*(.5+.4*Math.min(1,age/6)));if(age>=6&&!night)growUp(S,o)}
   // Wölfe: nachts am Rand des Lichtkreises; ohne Feuer kommen sie nah heran; am Morgen ziehen sie ab
-  const wolfT=tod>.74||tod<.03,Rl=lightR(S),Rw=wolfT?(S.fl>.05?Math.max(.0019,Rl*1.15):.00095):.014;
+  const wolfT=tod>.74||tod<.03,Rl=lightR(S),Rw=wolfT?(S.fl>.05?Math.max(.0019,Rl*1.15):.00095)+(invN('speer')?.0006:0):.014;
   for(const w of S.wolves){w.r+=(Rw+.00025*Math.sin(t*.37+w.k*2)-w.r)*Math.min(1,dt*.22);w.a+=dt*(.035+.012*w.k)*w.dir;w.g.visible=w.r<.012&&S.G.visible;if(w.g.visible)discover('t:wolf','tier','Unbekanntes Tier: Wölfe','Sie streifen nachts ums Feuer',offsetDir(S.fire,S.B,Math.cos(w.a)*w.r,Math.sin(w.a)*w.r));
     if(!w.g.visible)continue;const d=offsetDir(S.fire,S.B,Math.cos(w.a)*w.r,Math.sin(w.a)*w.r),d2=offsetDir(S.fire,S.B,Math.cos(w.a+.02*w.dir)*w.r,Math.sin(w.a+.02*w.dir)*w.r);
     w.ph+=dt*6;w.legs.forEach((p,i)=>p.rotation.x=.35*Math.sin(w.ph+(i%2?Math.PI:0)+(i>1?Math.PI/2:0)));placeAnimal(w,d,d2.sub(d).normalize(),0);
@@ -2154,7 +2252,7 @@ if(DEBUG){const bar=document.querySelector('.bar'),b1=document.createElement('bu
 // Debug-Statuszeile (Text statt Farbe): Uhrzeit, Holzvorrat, Feuer, wer was tut
 let statT=0;function statusTick(){const n=performance.now();if(n-statT<500||!settlers)return;statT=n;const S=settlers,tod=(S.clock/DAY+.08)%1,h=(5+tod*24)%24;
   const jobs=S.list.map(o=>o.name+(o.kind==='kind'?' (Kind)':o.sex==='w'?' (w)':' (m)')+': '+kbDoing(o)+' ['+hunTxt(o)+']').join(' | ');
-  document.getElementById('stat').textContent='Welt '+seed+' · Tag '+(S.day+1)+', '+String(Math.floor(h)).padStart(2,'0')+':'+String(Math.floor(h%1*60)).padStart(2,'0')+' · Holz '+S.wood.toFixed(1)+' · Glut '+S.fuel.toFixed(1)+' · Feuer '+(S.fl>.03?Math.round(S.fl*100)+' %':'aus')+' · Nahrung '+(S.food?FOODK.map(k=>FOOD[k].t+' '+S.food[k]).join(', '):'-')+' · Wache '+(S.guard?S.guard.name:'-')+' · '+S.list.length+' Leute · '+jobs}
+  document.getElementById('stat').textContent='Welt '+seed+' · Tag '+(S.day+1)+', '+String(Math.floor(h)).padStart(2,'0')+':'+String(Math.floor(h%1*60)).padStart(2,'0')+' · Holz '+S.wood.toFixed(1)+' · Glut '+S.fuel.toFixed(1)+' · Feuer '+(S.fl>.03?Math.round(S.fl*100)+' %':'aus')+' · Nahrung '+(S.food?FOODK.map(k=>FOOD[k].t+' '+S.food[k]).join(', '):'-')+(S.inv?' · Ablage '+Object.entries(S.inv).filter(e=>e[1]>0).map(e=>ITEM[e[0]]+' '+e[1]).join(', ')+' · Rezepte '+S.rez.size:'')+' · Wache '+(S.guard?S.guard.name:'-')+' · '+S.list.length+' Leute · '+jobs}
 // ---------- Schatten-Pass: Terrain und Bäume aus Sonnensicht in eine Tiefentextur ----------
 const DEPTH_FS=`#include <packing>
     void main(){gl_FragColor=packDepthToRGBA(gl_FragCoord.z);}`;
@@ -2226,8 +2324,8 @@ function northUp(){const n=new THREE.Vector3(0,1,0).applyQuaternion(planet.quate
 addEventListener('keydown',e=>{if(e.key==='q'||e.key==='Q')twist(-.15);if(e.key==='e'||e.key==='E')twist(.15)});
 // Zoom wirkt auf die Höhe über der Oberfläche -> auch ganz nah gleichmäßig
 function zoomAlt(f,now){zoomTo(1+(distTarget-1)*f,now)}
-function zoomTo(d,now){distTarget=Math.min(maxD,Math.max(MIN_D,d));if(now)dist=distTarget}
-const MIN_D=1.012;
+function zoomTo(d,now){distTarget=Math.min(maxD,Math.max(ZOOM_MIN,d));if(now)dist=distTarget}
+const MIN_D=1.012,ZOOM_MIN=1.0045; // MIN_D = Startnähe; bei Bedarf noch näher heran (ZOOM_MIN)
 const ray=new THREE.Raycaster(),ndc=new THREE.Vector2();
 function pick(x,y){
   if(orderTap(x,y))return;
