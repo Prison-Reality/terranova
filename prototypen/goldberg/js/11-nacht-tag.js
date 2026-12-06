@@ -48,14 +48,14 @@ function bedsPlan(S){const B=S.B,fire=S.fire,ad=S.list.filter(q=>q.kind!=='kind'
 function spawnChild(S,mother,father){const sex=S.rnd()<.5?'m':'w',name=KIDN[(S.kidN=(S.kidN||0)+1)%KIDN.length];
   const o=S.build(sex,mother.hairC||'#4a3020',S.tun[S.list.indexOf(mother)%5]||'#8a5a3a',true);o.g.scale.setScalar(.0005*.5);
   Object.assign(o,{d:offsetDir(mother.d,S.B,.0002,0),st:'idle',tm:1,seat:S.rnd()*6.283,sex,name,kind:'kind',mother,father,born:S.day,hun:20});S.list.push(o);S.beds=null;
-  evt('Ein Kind wird geboren: '+name+' ('+(sex==='w'?'Mädchen':'Junge')+'), Kind von '+mother.name+' und '+father.name,'kind');auSfx('chime',mother.d)}
+  evt('Ein Kind wird geboren: '+name+' ('+(sex==='w'?'Mädchen':'Junge')+'), Kind von '+mother.name+' und '+father.name,'kind');auSfx('chime',mother.d);learn('kind')}
 function growUp(S,o){const n=S.build(o.sex,'#4a3020',S.tun[S.list.indexOf(o.mother)%5]||'#8a5a3a',false);S.G.remove(o.g);
   Object.assign(o,{g:n.g,body:n.body,limbs:n.limbs,bundle:n.bundle,bag:n.bag,kind:'adult'});o.hm=null;o.thM=null;o.smM=null;o.g.scale.setScalar(.0005*.95);S.beds=null;evt(o.name+' ist erwachsen und hilft jetzt mit','alle')}
 function nightTick(S,dt,t,tod,day,night,evening){if(!S.wolves)nightSetup(S);
   // Wache: jede Nacht ein anderer Erwachsener
   const ad=S.list.filter(q=>q.kind!=='kind');if(S.guardDay!==day){S.guardDay=day;S.guard=ad[day%ad.length];S.beds=null}
   if(night&&S.nightOf!==day){S.nightOf=day;S.danger=false;S.fireOut=false;S.beds=null}
-  if(night&&S.fuel<=0&&!S.fireOut){S.fireOut=true;S.danger=true;evt('Das Feuer ist aus. Wölfe kommen näher!','holz')}
+  if(night&&S.fuel<=0&&!S.fireOut){S.fireOut=true;S.danger=true;learn('feuer_aus');evt('Das Feuer ist aus. Wölfe kommen näher!','holz')}
   // Morgen: Nachwuchs nur bei Mann und Frau, die nebeneinander geschlafen haben, und wenn alle Bedürfnisse erfüllt waren (Feuer brannte, keine Gefahr)
   if(S.dawnOf!==day&&!night&&S.nightOf===day-1){S.dawnOf=day;if(!S.danger&&S.list.length<12)for(const [m,w] of S.trystDone||[]){if(!w.due&&S.rnd()<.6)w.due=day+2+Math.floor(S.rnd()*2),w.dueF=m}S.trystDone=[]}
   if(!night&&!evening)for(const w of S.list)if(w.due&&w.due<=day){spawnChild(S,w,w.dueF);w.due=0}
