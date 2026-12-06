@@ -124,7 +124,7 @@ function toolHand(o,S){if(o.schmuck&&(!o.smM||o.smM.parent!==o.limbs.torso)){o.s
     const fl2=new THREE.Mesh(new THREE.ConeGeometry(.05,.18,5),new THREE.MeshBasicMaterial({color:0xfff0a0}));fl2.position.y=.45;g.add(fl2);g.position.set(0,-.2,.05);g.userData.f=[fl,fl2];o.limbs.armL[2].add(g);o.thF=g}
   if(o.thF){o.thF.visible=!!o.torch;if(o.torch){const k=performance.now()*.001;o.thF.userData.f.forEach((f,i)=>{f.scale.set(1+.15*Math.sin(k*17+i),1+.3*Math.sin(k*11+i*2)+.2*Math.sin(k*23),1)})}}
   // Werkzeug in der rechten Hand: dieselbe Form wie in der Ablage
-  const j=o.job,ar=j&&j.ph==='arbeiten'?j.a.id:null,kind=o.hunt&&o.hunt.ph==='pirsch'&&invN('speer')>0?'speer':o.tool?o.tool:ar==='kombinieren'&&invN('faustkeil')>0?'faustkeil':o===S.guard&&invN('speer')>0&&o.st==='sit'?'speer':j&&j.a.id==='wasser'?(j.load>0?'wasser':'beutel'):null;
+  const j=o.job,ar=j&&j.ph==='arbeiten'?j.a.id:null,kind=o.hunt&&o.hunt.ph==='pirsch'&&huntWeapon()?huntWeapon():o.tool?o.tool:ar==='kombinieren'&&invN('faustkeil')>0?'faustkeil':o===S.guard&&invN('speer')>0&&o.st==='sit'?'speer':j&&j.a.id==='wasser'?(j.load>0?'wasser':'beutel'):null;
   if(!kind){if(o.thM)o.thM.visible=false;return}const wr=o.limbs.armR[2];if(!o.thM||o.thM.parent!==wr||o.thK!==kind){if(o.thM&&o.thM.parent)o.thM.parent.remove(o.thM);
     const off={faustkeil:[0,-.2,.05],grabstock:[0,-.2,.05],speer:[0,.3,.05],beutel:[0,-.34,0],korb:[0,-.36,0],wasser:[0,-.36,0]}[kind];
     o.thM=new THREE.Mesh(shapeGeo(shapeAt(kind,...off).map(p=>(kind==='beutel'||kind==='wasser'?(p[5]-=.13,p):p))),animMat);o.thM.frustumCulled=false;wr.add(o.thM);o.thK=kind}o.thM.visible=true}

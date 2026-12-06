@@ -110,6 +110,7 @@ function settlerTick(dt,t){
       if(o.d.distanceTo(m.d)>.0005&&(o.st!=='walk'||o.tm<=0||o.tgt.distanceTo(m.d)>.0004)){o.tgt=offsetDir(m.d,B,.00022,.00012);o.st='walk';o.tm=2;o.stuck=0}else if(o.st!=='walk'){o.st='idle';o.tm=1}}
     if(night||evening)o.order=null;
     if(o.hunt&&!kid)huntTick(o,S,dt,t,night||evening);
+    if(o.then&&!o.job&&o.st==='idle'&&!night&&!evening){const T=o.then;o.then=null;if(typeof huntStart==='function'&&!huntStart(o,T.a&&!T.a.dead?T.a:null,T.how))evt(o.name+': Kein Wild mehr in der Nähe','tier')} // erst Speer bauen, dann jagen
     if(o.st==='idle'&&o.tm<=0&&!night&&!evening&&!o.hunt&&!o.res){if(o.order)orderStep(o,S,t);else chooseAction(o,S,tod,t)}
     if(o.job)jobTick(o,dt*hf,S,t);
     if(o.st==='idle'&&o.tm<=0&&!kid&&!o.hunt&&!o.res){ // Erkunden: zum Rand des Nebels (Fog of War), nicht kreuz und quer durchs Bekannte
