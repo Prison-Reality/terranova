@@ -917,7 +917,7 @@ const treeMat=new THREE.ShaderMaterial({
     ${NOISE_GLSL}
     ${SH_GLSL}
     void main(){if(exploredAt(vD)<.45)discard;float k=floor(vI.z),v=fract(fract(vI.z)*13.7),ln=vnoise(vL*22.0)*.6+vnoise(vL*55.0)*.4;
-      vec3 leaf=k<.5?mix(vec3(.22,.34,.12),vec3(.38,.47,.17),v):k<1.5?mix(vec3(.10,.20,.11),vec3(.16,.27,.15),v):k<2.5?(v>.965?vec3(.72,.64,.20):mix(mix(vec3(.17,.36,.10),vec3(.42,.56,.16),v),vec3(.30,.42,.10),step(.7,v)*.5)):k<3.5?mix(vec3(.24,.38,.12),vec3(.36,.48,.16),v):k<4.5?mix(vec3(.28,.33,.13),vec3(.40,.43,.18),v):k<5.5?mix(vec3(.08,.16,.11),vec3(.13,.22,.15),v):mix(vec3(.12,.27,.13),vec3(.22,.38,.15),v);
+      vec3 leaf=k<.5?mix(vec3(.22,.34,.12),vec3(.38,.47,.17),v):k<1.5?mix(vec3(.10,.20,.11),vec3(.16,.27,.15),v):k<2.5?(v>.965?vec3(.72,.64,.20):mix(mix(vec3(.17,.36,.10),vec3(.42,.56,.16),v),vec3(.30,.42,.10),step(.7,v)*.5)):k<3.5?mix(vec3(.24,.38,.12),vec3(.36,.48,.16),v):k<4.5?mix(vec3(.28,.33,.13),vec3(.40,.43,.18),v):k<5.5?mix(vec3(.08,.16,.11),vec3(.13,.22,.15),v):k<6.5?mix(vec3(.12,.27,.13),vec3(.22,.38,.15),v):mix(vec3(.19,.32,.11),vec3(.33,.45,.15),v);
       vec3 base=mix(vec3(.25,.19,.13),leaf*(.75+.35*vY)*(.86+.3*ln),vPart);
       vec3 N=normalize(vNw);float dif=max(dot(N,sunL),0.0)*mix(.35,1.0,shadowAt(vW,shSun*7.0)),sky=dot(N,vUp)*.5+.5;
       base=mix(base,vec3(.86,.89,.94),vSn*vPart*smoothstep(.5,.85,dot(N,vUp)+ln*.35)*.8);
@@ -934,6 +934,8 @@ function treeGeo(kind){const conifer=kind===1; // Stamm (Sechseck-Prisma) + Kron
     for(let a=0;a<7;a++){const an=a*.9,b=new THREE.CylinderGeometry(.008,.012,.26,4,1,true);b.translate(0,.13,0);b.rotateZ(.55);b.rotateY(an);b.translate(Math.cos(an)*.16,0,-Math.sin(an)*.16);add(b,0)}
     const tr=new THREE.CylinderGeometry(.025,.035,.25,5,1,true);tr.translate(0,.3,0);add(tr,0);
     for(const [x,y,z,r] of [[0,.55,0,.3],[.17,.5,.1,.2],[-.15,.52,-.08,.21],[.05,.62,-.14,.18]]){const c=new THREE.IcosahedronGeometry(r,1);c.scale(1,.65,1);c.translate(x,y,z);add(c,1,[x,y-.05,z])}
+  }else if(kind===7){ // Busch (fern): drei Ballen
+    for(const [x,y,z,r] of [[0,.42,0,.3],[.22,.28,.08,.22],[-.2,.3,-.1,.22]]){const c=new THREE.IcosahedronGeometry(r,1);c.scale(1,.75,1);c.translate(x,y,z);add(c,1,[x,y-.1,z])}
   }else if(kind===5){ // Fichte (Taiga): schlank, vier gestufte Kegel
     const tr=new THREE.CylinderGeometry(.02,.035,.25,5,1,true);tr.translate(0,.12,0);add(tr,0);
     for(const [r,h,y] of [[.17,.36,.32],[.14,.32,.5],[.105,.28,.67],[.07,.24,.83]]){const c=new THREE.ConeGeometry(r,h,7,1);c.translate(0,y,0);add(c,1,[0,y-h*.6,0])}
@@ -961,9 +963,83 @@ function treeGeo(kind){const conifer=kind===1; // Stamm (Sechseck-Prisma) + Kron
   const g=new THREE.InstancedBufferGeometry();g.setAttribute('position',new THREE.Float32BufferAttribute(P,3));g.setAttribute('normal',new THREE.Float32BufferAttribute(N,3));
   g.setAttribute('part',new THREE.Float32BufferAttribute(A,1));g.setIndex(I);return g;
 }
+// Detailgeometrie für Bäume nahe der Kamera (Radius T_HI um die Kameramitte); weiter weg die einfache Variante
+const T_HI=T_R*.45,TG={};
+function treeGeoHi(kind){
+  const P=[],N=[],A=[],I=[];let hs=(kind*7919+13)>>>0;const r=()=>(hs=Math.imul(hs^hs>>>15,2246822507)>>>0,hs/4294967296);
+  const add=(g,part,c,keep)=>{g=g.index?g.toNonIndexed():g;if(!keep)g.computeVertexNormals();const o=P.length/3,p=g.attributes.position.array,n=g.attributes.normal.array,rv=new THREE.Vector3(),m=new THREE.Vector3();
+    for(let i=0;i<p.length;i+=3){m.set(n[i],n[i+1],n[i+2]);if(c){rv.set(p[i]-c[0],p[i+1]-c[1],p[i+2]-c[2]).normalize();m.lerp(rv,.7).normalize()}
+      P.push(p[i],p[i+1],p[i+2]);N.push(m.x,m.y,m.z);A.push(part);I.push(o+i/3)}g.dispose()};
+  const V=(x,y,z)=>new THREE.Vector3(x,y,z);
+  // Ast/Stamm: sich verjüngender Zylinder entlang einer quadratischen Bézierkurve, glatte Normalen, optional Ringe (Palme)
+  const limb=(p0,p1,p2,r0,r1,sides,segs,rings)=>{const g=new THREE.CylinderGeometry(1,1,1,sides,segs,true),q=g.attributes.position.array,nn=g.attributes.normal.array;
+    const B=new THREE.Vector3(),T=new THREE.Vector3(),u=new THREE.Vector3(),w=new THREE.Vector3();
+    for(let i=0;i<q.length;i+=3){const t=q[i+1]+.5,x=q[i],z=q[i+2],a=1-t;
+      B.set(0,0,0).addScaledVector(p0,a*a).addScaledVector(p1,2*a*t).addScaledVector(p2,t*t);
+      T.copy(p1).sub(p0).multiplyScalar(2*a).addScaledVector(p2.clone().sub(p1),2*t).normalize();
+      u.crossVectors(T,Math.abs(T.y)>.9?V(1,0,0):V(0,1,0)).normalize();w.crossVectors(T,u);
+      let rad=r0+(r1-r0)*t;if(rings)rad*=1+.18*Math.max(0,Math.sin(t*rings*6.283));
+      if(t<.12&&r0>.04)rad*=1+.6*(1-t/.12)*(1-t/.12)*(.6+.4*Math.cos(Math.atan2(z,x)*5)); // Wurzelanlauf
+      const nx=u.x*x+w.x*z,ny=u.y*x+w.y*z,nz=u.z*x+w.z*z;q[i]=B.x+nx*rad;q[i+1]=B.y+ny*rad;q[i+2]=B.z+nz*rad;nn[i]=nx;nn[i+1]=ny;nn[i+2]=nz}
+    add(g,0,null,true)};
+  // Laubballen: Ikosaeder mit Rauschverformung (Beulen und Löcher), gestaucht
+  const clump=(x,y,z,R,sy,det)=>{const g=new THREE.IcosahedronGeometry(R,det),q=g.attributes.position.array,ph=r()*6.283,f=r()*4+9;
+    for(let i=0;i<q.length;i+=3){const a=q[i]/R,b=q[i+1]/R,c=q[i+2]/R,k=1+.2*Math.sin(a*f*.6+b*7+ph)*Math.cos(c*f*.7-a*5+ph)+.09*Math.sin(a*f*1.9-c*13+b*11);
+      q[i]*=k;q[i+1]*=k*sy;q[i+2]*=k}
+    g.translate(x,y,z);add(g,1,[x,y-R*sy*.35,z])};
+  // Nadelstufe: Kegel mit gezackter, hängender Unterkante (Astspitzen)
+  const tier=(y,R,H,n)=>{const g=new THREE.ConeGeometry(R,H,n*2,3,true),q=g.attributes.position.array,ph=r()*6.283;
+    for(let i=0;i<q.length;i+=3){const rr=Math.hypot(q[i],q[i+2])/R,an=Math.atan2(q[i+2],q[i]),sp=Math.pow(.5+.5*Math.cos(an*n+ph),2);
+      const k=1+.38*sp*rr*rr-.1*rr*(1-sp);q[i]*=k;q[i+2]*=k;q[i+1]-=H*.22*sp*rr*rr}
+    g.translate(0,y,0);add(g,1,[0,y-H*.5,0])};
+  if(kind===0){ // Laubbaum: geschwungener Stamm mit Wurzelanlauf, Hauptäste, viele Ballen
+    limb(V(0,0,0),V(.02,.24,-.01),V(.04,.48,.02),.055,.03,8,7);
+    const cr=[[.05,.72,.02,.25,2]];
+    for(let b=0;b<5;b++){const an=b*1.2566+r()*.5,L=.2+r()*.08,y0=.3+b*.04,ex=Math.cos(an)*L,ez=-Math.sin(an)*L;
+      limb(V(.03,y0,0),V(.03+ex*.5,y0+.12,ez*.5),V(.03+ex,y0+.2+r()*.06,ez),.022,.008,5,3);cr.push([.03+ex*1.05,y0+.26,ez*1.05,.15+r()*.05,1])}
+    cr.push([-.05,.6,-.1,.17,1],[.12,.6,.1,.16,1]);
+    for(const [x,y,z,R,d] of cr)clump(x,y,z,R,.8,d);
+  }else if(kind===1){ // Kiefer/Tanne: gerader Stamm, sechs gezackte Stufen
+    limb(V(0,0,0),V(0,.3,0),V(.01,.6,0),.04,.02,7,4);
+    for(let k=0;k<6;k++){const t=k/5;tier(.3+t*.58,.22-t*.15,.3-t*.08,7)}
+  }else if(kind===5){ // Fichte: schlank, acht hängende Stufen
+    limb(V(0,0,0),V(0,.3,0),V(0,.55,0),.032,.016,6,4);
+    for(let k=0;k<8;k++){const t=k/7;tier(.22+t*.68,.17-t*.12,.22-t*.06,6)}
+  }else if(kind===2){ // tropischer Riese: Brettwurzeln, hoher Stamm, Äste oben, flache Ballen
+    limb(V(0,0,0),V(.01,.3,0),V(0,.6,.01),.07,.035,9,8);
+    for(let b=0;b<6;b++){const an=b*1.047+r()*.4,L=.2+r()*.08,ex=Math.cos(an)*L,ez=-Math.sin(an)*L;
+      limb(V(0,.55,0),V(ex*.5,.62,ez*.5),V(ex,.68+r()*.05,ez),.022,.01,5,3);clump(ex,.74,ez,.17+r()*.04,.5,1)}
+    clump(0,.78,0,.24,.5,2);clump(.08,.86,-.05,.15,.55,1);
+  }else if(kind===3){ // Palme: gebogener, geringelter Stamm, gefiederte Wedel, Kokosnüsse
+    limb(V(0,0,0),V(.02,.4,0),V(.12,.7,0),.032,.02,7,12,9);
+    const tip=V(.12,.7,0),P2=[];
+    for(let a=0;a<11;a++){const an=a*.571+.2+r()*.2,ca=Math.cos(an),sa=-Math.sin(an),up=a%2?.06:.12,len=.42+r()*.08;
+      const pt=t=>V(tip.x+ca*len*t,tip.y+up*t*2-(up+.1)*t*t*1.4+.02,tip.z+sa*len*t);
+      for(let k=0;k<7;k++){const t0=k/7,t1=(k+1)/7,A=pt(t0),Bq=pt(t1),wl=.15*Math.sin(Math.PI*Math.min(1,t1*1.05)),px=-sa*wl,pz=ca*wl,dr=-.05*wl/.15;
+        // Fiederblättchen links/rechts, leicht hängend
+        const L1=[Bq.x+px,Bq.y+dr,Bq.z+pz],R1=[Bq.x-px,Bq.y+dr,Bq.z-pz];P2.push(A.x,A.y,A.z, Bq.x,Bq.y,Bq.z, ...L1, A.x,A.y,A.z, ...L1, Bq.x,Bq.y,Bq.z, A.x,A.y,A.z, ...R1, Bq.x,Bq.y,Bq.z, A.x,A.y,A.z, Bq.x,Bq.y,Bq.z, ...R1)}}
+    const fg=new THREE.BufferGeometry();fg.setAttribute('position',new THREE.Float32BufferAttribute(P2,3));add(fg,1,[.12,.5,0]);
+    for(let c=0;c<4;c++){const an=c*1.57+.4,n=new THREE.IcosahedronGeometry(.025,0);n.translate(.12+Math.cos(an)*.035,.665,Math.sin(an)*.035);add(n,0)}
+  }else if(kind===4){ // Schirmakazie: Stamm gabelt sich in drei Leitäste, flache Schirmkrone aus Lagen
+    limb(V(0,0,0),V(.01,.18,0),V(0,.32,0),.03,.022,7,4);
+    for(let b=0;b<3;b++){const an=b*2.094+r()*.3,ex=Math.cos(an)*.22,ez=-Math.sin(an)*.22;limb(V(0,.3,0),V(ex*.3,.45,ez*.3),V(ex,.56,ez),.018,.009,5,4);clump(ex,.6,ez,.2,.2,1)}
+    clump(0,.63,0,.34,.16,2);clump(.05,.68,.03,.22,.18,1);
+  }else if(kind===6){ // Mangrove: gebogene Stelzwurzeln, kurzer Stamm, dichte Krone
+    for(let a=0;a<9;a++){const an=a*.698+r()*.3,ca=Math.cos(an),sa=-Math.sin(an),R=.17+r()*.06;limb(V(ca*R,-.02,sa*R),V(ca*R*.8,.3,sa*R*.8),V(0,.3,0),.012,.016,4,4)}
+    limb(V(0,.28,0),V(0,.4,0),V(.02,.5,0),.035,.025,6,3);
+    for(const [x,y,z,R] of [[0,.58,0,.28],[.17,.52,.1,.19],[-.15,.54,-.08,.2],[.05,.64,-.14,.17],[-.06,.62,.15,.16]])clump(x,y,z,R,.65,R>.25?2:1);
+  }else{ // Busch: mehrere bodennahe Ballen um ein paar Zweige
+    for(let b=0;b<5;b++){const an=b*1.257+r()*.5,ex=Math.cos(an)*.25,ez=-Math.sin(an)*.25;limb(V(0,0,0),V(ex*.4,.2,ez*.4),V(ex,.35,ez),.02,.008,4,2)}
+    clump(0,.5,0,.3,.75,2);for(let b=0;b<6;b++){const an=b*1.047+r()*.4,d=.25+r()*.1;clump(Math.cos(an)*d,.3+r()*.12,-Math.sin(an)*d,.2+r()*.06,.7,1)}
+  }
+  const g=new THREE.InstancedBufferGeometry();g.setAttribute('position',new THREE.Float32BufferAttribute(P,3));g.setAttribute('normal',new THREE.Float32BufferAttribute(N,3));
+  g.setAttribute('part',new THREE.Float32BufferAttribute(A,1));g.setIndex(I);return g;
+}
+function treeTemplate(j){if(!TG[j])TG[j]=j<8?treeGeo(j):treeGeoHi(j-8);return new THREE.InstancedBufferGeometry().copy(TG[j])}
 function buildTrees(C){
-  const t0=performance.now(),L=[[],[],[],[],[],[],[]],M=[[],[],[],[],[],[],[]],e=new THREE.Vector3(),n=new THREE.Vector3(),q=new THREE.Vector3(),d=new THREE.Vector3(),Y=new THREE.Vector3(0,1,0),X=new THREE.Vector3(1,0,0);
+  const t0=performance.now(),L=Array.from({length:16},()=>[]),M=Array.from({length:16},()=>[]),e=new THREE.Vector3(),n=new THREE.Vector3(),q=new THREE.Vector3(),d=new THREE.Vector3(),Y=new THREE.Vector3(0,1,0),X=new THREE.Vector3(1,0,0);
   const near=faces.filter(f=>f.center.distanceTo(C)<T_R+kR);let cnt=0;
+  const put=(k,q,m)=>{const j=k+(q.distanceTo(C)<T_HI?8:0);L[j].push(q.x,q.y,q.z);M[j].push(...m)};
   for(const f of near){
     if(f.water&&!f.neighbors.some(j=>faces[j].biome==='mangrove'))continue;
     e.crossVectors(Math.abs(f.center.y)>.98?X:Y,f.center).normalize();n.crossVectors(f.center,e);
@@ -975,7 +1051,7 @@ function buildTrees(C){
       q.copy(f.center).addScaledVector(e,u).addScaledVector(n,v);d.copy(q).normalize();
       let own=true;const df=d.dot(f.center);for(const k of f.neighbors)if(d.dot(faces[k].center)>df){own=false;break}if(!own)continue;
       const s=sample(f.id,d);if(s.ft>.05&&Math.abs(s.rvf)<.1)continue; // keine Bäume im Flussbett
-      if(s.ma>.3&&s.e>-4&&rnd()<s.ma*.85){q.multiplyScalar(scaleOf(Math.max(0,s.e))-.00002);L[6].push(q.x,q.y,q.z);M[6].push(rnd()*6.283,T_H*(.55+.3*rnd()),6+rnd()*.99,.9+.4*rnd());if(++cnt>=T_MAX)break;continue}
+      if(s.ma>.3&&s.e>-4&&rnd()<s.ma*.85){q.multiplyScalar(scaleOf(Math.max(0,s.e))-.00002);put(6,q,[rnd()*6.283,T_H*(.55+.3*rnd()),6+rnd()*.99,.9+.4*rnd()]);if(++cnt>=T_MAX)break;continue}
       const fo=s.fw*Math.min(1,Math.max(0,(s.e-6)/20)),p=Math.min(1,Math.max(0,(fo-.25)/.4));
       const r0=rnd(),r1=rnd(),r2=rnd(),r3=rnd();let con=-1;
       if(p>0&&r0<=p*(.92+.08*s.rn))con=r3<s.rn?(r1<.68?2:3):r3<s.rn+s.tg?(r1<.9?5:1):(r1>=.65?1:0);
@@ -984,13 +1060,13 @@ function buildTrees(C){
       else if(s.sv>0&&r0<s.sv*Math.min(1,Math.max(0,(s.e-25)/50))*.05*(1+nD(d,2,300)))con=4;
       if(con<0)continue;q.multiplyScalar(scaleOf(s.e)-.00002);
       const hm=con===1?1.1:con===2?(r2>.85?1.9:1.3):con===3?1.55:con===4?.85:con===5?1.35:1;
-      L[con].push(q.x,q.y,q.z);M[con].push(rnd()*6.283,T_H*(.7+.55*rnd())*hm,con+r2*.99,con===2?(.9+.5*rnd()):con===4?(1.2+.5*rnd()):con===5?(.75+.25*rnd())*(s.t<-1-rnd()*5?-1:1):(.8+.4*rnd()));
+      put(con,q,[rnd()*6.283,T_H*(.7+.55*rnd())*hm,con+r2*.99,con===2?(.9+.5*rnd()):con===4?(1.2+.5*rnd()):con===5?(.75+.25*rnd())*(s.t<-1-rnd()*5?-1:1):(.8+.4*rnd())]);
       if(++cnt>=T_MAX)break;
     }
   }
-  if(startProps)for(const o of startProps.trees)if(o.d.distanceTo(C)<T_R){const q=o.d.clone().multiplyScalar(scaleOf(o.e)-.00002);L[o.k].push(q.x,q.y,q.z);M[o.k].push(...o.m)}
+  if(startProps)for(const o of startProps.trees)if(o.d.distanceTo(C)<T_R){const q=o.d.clone().multiplyScalar(scaleOf(o.e)-.00002);put(o.k,q,o.m)}
   for(const t of trees){planet.remove(t);t.geometry.dispose()}trees=[];
-  for(let k=0;k<7;k++){if(!L[k].length)continue;const g=treeGeo(k);g.setAttribute('iPos',new THREE.InstancedBufferAttribute(new Float32Array(L[k]),3));g.setAttribute('iP',new THREE.InstancedBufferAttribute(new Float32Array(M[k]),4));
+  for(let k=0;k<16;k++){if(!L[k].length)continue;const g=treeTemplate(k);g.setAttribute('iPos',new THREE.InstancedBufferAttribute(new Float32Array(L[k]),3));g.setAttribute('iP',new THREE.InstancedBufferAttribute(new Float32Array(M[k]),4));
     g.instanceCount=L[k].length/3;const m=new THREE.Mesh(g,treeMat);m.frustumCulled=false;planet.add(m);trees.push(m)}
   tCenter.copy(C);treeInfo={n:cnt,ms:Math.round(performance.now()-t0)};
 }
@@ -1068,11 +1144,11 @@ function ensureProps(){
   const R0=.019,trees=[],rk=[],fl=[];
   const place=(x,y,minE)=>{const d=offsetDir(F.c,B,x,y),s=sample(nearFace(d),d);if(s.e<minE||Math.abs(s.rvf)<.12&&s.ft>.05||d.distanceTo(F.pond)<F.pr*1.5)return null;return {d,s}};
   const disc=r=>{const a=rnd()*6.283,q=Math.sqrt(rnd())*r;return [Math.cos(a)*q,Math.sin(a)*q]};
-  // Bäume: Gruppen und Einzelbäume, dazu Büsche (gestauchte Laubbäume)
+  // Bäume: Gruppen und Einzelbäume, dazu Büsche (eigene Geometrie, Art 7)
   for(let g=0;g<9;g++){const [cx,cy]=disc(R0),n=g<6?2+Math.floor(rnd()*4):1;
     for(let i=0;i<n;i++){const P=place(cx+(rnd()-.5)*.0016,cy+(rnd()-.5)*.0016,3);if(!P)continue;const kind=rnd()<.25?1:0;
       trees.push({d:P.d,e:P.s.e,k:kind,m:[rnd()*6.283,T_H*(.8+.6*rnd()),kind+rnd()*.99,.85+.4*rnd()]})}}
-  for(let i=0;i<90;i++){const [x,y]=disc(R0),P=place(x,y,3);if(!P)continue;trees.push({d:P.d,e:P.s.e,k:0,m:[rnd()*6.283,T_H*(.3+.15*rnd()),rnd()*.99,2.0+.6*rnd()]})}
+  for(let i=0;i<90;i++){const [x,y]=disc(R0),P=place(x,y,3);if(!P)continue;trees.push({d:P.d,e:P.s.e,k:7,m:[rnd()*6.283,T_H*(.32+.18*rnd()),7+rnd()*.99,1.0+.35*rnd()]})}
   // Steine: wenige Felsbrocken, viele kleine Steine, gehäuft am Bach
   for(let i=0;i<70;i++){let x,y;if(i<25){const P0=F.pts[Math.floor(rnd()*F.pts.length)],v=P0.clone().sub(F.c);x=v.dot(B[0])+(rnd()-.5)*.0007;y=v.dot(B[1])+(rnd()-.5)*.0007}else[x,y]=disc(R0);
     const P=place(x,y,1);if(!P)continue;const big=i%9===0;rk.push({d:P.d,e:P.s.e,m:[rnd()*6.283,(big?.0014:.00045)*(.6+.7*rnd()),.45+.4*rnd(),rnd()]})}
@@ -1104,13 +1180,18 @@ const flowerMat=new THREE.ShaderMaterial({uniforms:{sunL:tMatS.uniforms.sunL,tim
     ${SH_GLSL}
     void main(){if(exploredAt(vD)<.45)discard;float k=floor(vI.z);
       vec3 head=k<.5?vec3(.95,.82,.20):k<1.5?vec3(.95,.95,.92):k<2.5?vec3(.62,.42,.85):vec3(.85,.25,.22);
-      vec3 b=mix(vec3(.20,.36,.12),head,step(.72,vY));float dif=max(dot(vUp,sunL),0.0)*shadowAt(vW,vUp*2.0);
+      vec3 eye=k<.5?vec3(.75,.45,.10):k<1.5?vec3(.95,.80,.15):vec3(.95,.85,.30);vec3 b=mix(mix(vec3(.20,.36,.12),head,step(.83,vY)),eye,step(.885,vY));float dif=max(dot(vUp,sunL),0.0)*shadowAt(vW,vUp*2.0);
       gl_FragColor=vec4(b*(.45+.8*dif),1.0);}`});
 function rockGeo(){const g=new THREE.IcosahedronGeometry(1,2),p=g.attributes.position;
   for(let i=0;i<p.count;i++){const x=p.getX(i),y=p.getY(i),z=p.getZ(i),k=1+.13*Math.sin(x*4.1+y*2.7)*Math.cos(z*3.3-y*1.9)+.06*Math.sin(x*9.0-z*7.0);p.setXYZ(i,x*k,Math.max(-.25,y*k),z*k)}
   g.computeVertexNormals();return g}
-function flowerGeo(){ // Stängel (dünnes Dreieck) + Blütenkopf (zwei gekreuzte Rauten)
-  const P=[-.05,0,0,.05,0,0,0,.78,0,  0,.72,-.0,-.55,.86,0,0,1,0, 0,.72,0,.55,.86,0,0,1,0, 0,.72,0,0,.86,-.55,0,1,0, 0,.72,0,0,.86,.55,0,1,0];
+function flowerGeo(){ // Stängel (Kreuzprofil), zwei Blätter, fünf Blütenblätter, gewölbte Mitte
+  const P=[],tri=(a,b,c)=>P.push(...a,...b,...c);
+  tri([-.04,0,0],[.04,0,0],[0,.82,0]);tri([0,0,-.04],[0,0,.04],[0,.82,0]);
+  for(const s of [1,-1]){const y=.25+(s>0?0:.12);tri([0,y,0],[s*.32,y+.12,.1],[s*.5,y+.32,0]);tri([0,y,0],[s*.5,y+.32,0],[s*.28,y+.2,-.1])}
+  for(let k=0;k<5;k++){const a=k*1.2566,c=Math.cos(a),sn=Math.sin(a),pc=Math.cos(a+1.5708),ps=Math.sin(a+1.5708);
+    const B=[c*.08,.86,sn*.08],L=[c*.3+pc*.2,.88,sn*.3+ps*.2],R=[c*.3-pc*.2,.88,sn*.3-ps*.2],T=[c*.6,.84,sn*.6];tri(B,L,T);tri(B,T,R)}
+  for(let k=0;k<5;k++){const a=k*1.2566,b=a+1.2566;tri([Math.cos(a)*.12,.89,Math.sin(a)*.12],[Math.cos(b)*.12,.89,Math.sin(b)*.12],[0,.97,0])}
   const g=new THREE.InstancedBufferGeometry();g.setAttribute('position',new THREE.Float32BufferAttribute(P,3));g.setAttribute('normal',new THREE.Float32BufferAttribute(P.map((v,i)=>i%3===1?1:0),3));return g}
 // ---------- Fog of War: erkundete Facetten, Nebelkarte, Zoomgrenze ----------
 let visited=[],startFace=-1,maxD=8;const FOG_MAX=64,FOG_START_R=.016;
@@ -1290,7 +1371,7 @@ function loop(){
   if(++fCount%90===0&&ftAvg>25&&pr>1){pr=Math.max(1,pr-.25);renderer.setPixelRatio(pr);resize()}
 }
 build();loop();
-window.__dbg=()=>[gS,dist,camera.position.toArray(),groundTarget()];window.__gb={get sfx(){return startFx},get rk(){return rocks},get props(){return [rocks&&rocks.geometry.instanceCount,flowers&&flowers.geometry.instanceCount,startProps&&startProps.trees.length]},get grass(){return grassInfo},get trees(){return treeInfo},focus:id=>{planet.quaternion.setFromUnitVectors(faces[id].center,new THREE.Vector3(0,0,1));northUp()},eAt:(id,x,y,z)=>sample(id,new THREE.Vector3(x,y,z).normalize()).e,smp:(id,x,y,z)=>({...sample(id,new THREE.Vector3(x,y,z).normalize())}),focusV:(x,y,z)=>{planet.quaternion.setFromUnitVectors(new THREE.Vector3(x,y,z).normalize(),new THREE.Vector3(0,0,1));northUp()},q:()=>planet.quaternion.toArray().map(v=>v.toFixed(6)).join(),tileMs:()=>{const t0=performance.now();for(let i=0;i<5;i++)tileData(i,32);return (performance.now()-t0)/5},dbg:()=>{let mx=0;for(const f of faces.slice(0,300))for(const g of f.neighbors){const A=f.corners[0];for(let t=0;t<=10;t++){const d=A.clone().normalize();const e1=sample(f.id,d).e,e2=sample(g,d).e;mx=Math.max(mx,Math.abs(e1-e2))}}return [mx,kR]},get terrain(){return {on:terrainOn,tiles:tiles.size}},zoomTo,get dt(){return distTarget},get tilt(){return tiltNow*180/Math.PI},get faces(){return faces},pick,get selected(){return selected}};
+window.__dbg=()=>[gS,dist,camera.position.toArray(),groundTarget()];window.__gb={get sfx(){return startFx},get rk(){return rocks},get props(){return [rocks&&rocks.geometry.instanceCount,flowers&&flowers.geometry.instanceCount,startProps&&startProps.trees.length]},get grass(){return grassInfo},get trees(){return treeInfo},get tris(){return trees.map(m=>[m.geometry.index.count/3,m.geometry.instanceCount])},focus:id=>{planet.quaternion.setFromUnitVectors(faces[id].center,new THREE.Vector3(0,0,1));northUp()},eAt:(id,x,y,z)=>sample(id,new THREE.Vector3(x,y,z).normalize()).e,smp:(id,x,y,z)=>({...sample(id,new THREE.Vector3(x,y,z).normalize())}),focusV:(x,y,z)=>{planet.quaternion.setFromUnitVectors(new THREE.Vector3(x,y,z).normalize(),new THREE.Vector3(0,0,1));northUp()},q:()=>planet.quaternion.toArray().map(v=>v.toFixed(6)).join(),tileMs:()=>{const t0=performance.now();for(let i=0;i<5;i++)tileData(i,32);return (performance.now()-t0)/5},dbg:()=>{let mx=0;for(const f of faces.slice(0,300))for(const g of f.neighbors){const A=f.corners[0];for(let t=0;t<=10;t++){const d=A.clone().normalize();const e1=sample(f.id,d).e,e2=sample(g,d).e;mx=Math.max(mx,Math.abs(e1-e2))}}return [mx,kR]},get terrain(){return {on:terrainOn,tiles:tiles.size}},zoomTo,get dt(){return distTarget},get tilt(){return tiltNow*180/Math.PI},get faces(){return faces},pick,get selected(){return selected}};
 }
 </script>
 </body>
