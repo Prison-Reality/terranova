@@ -1336,8 +1336,8 @@ function makeSettlers(){
     mk(partsGeo([[.24,.28,.24,0,.12,.02,skin],[.26,.12,.26,0,.24,-.02,i%2?'#3a2a1c':'#6a5030'],[.07,.06,.06,0,.1,.15,'#b88a66']]),head);
     // Gelenkkette: Hüfte -> Knie -> Fuß, Schulter -> Ellbogen -> Hand
     const joint=(par,x,y,len,w,col,lower,lw,lcol,foot)=>{const p=new THREE.Group();p.position.set(x,y,0);par.add(p);mk(partsGeo([[w,len+.04,w*1.05,0,-len/2,0,col]]),p);
-      const q=new THREE.Group();q.position.y=-len;p.add(q);mk(partsGeo(foot?[[lw,lower,lw,0,-lower/2,0,lcol]]:[[lw,lower,lw,0,-lower/2,0,lcol],[lw*1.1,.1,lw*1.2,0,-lower-.04,0,skin]]),q);
-      if(!foot)return [p,q];const an=new THREE.Group();an.position.y=-lower;q.add(an);mk(partsGeo([[lw*1.05,.07,.26,0,-.02,.07,'#3a2a1c']]),an);return [p,q,an]}; // Sprunggelenk: Fuß rollt ab
+      const q=new THREE.Group();q.position.y=-len;p.add(q);mk(partsGeo([[lw,lower,lw,0,-lower/2,0,lcol]]),q);
+      if(!foot){const wr=new THREE.Group();wr.position.y=-lower;q.add(wr);mk(partsGeo([[lw*1.1,.12,lw*1.25,0,-.05,0,skin]]),wr);return [p,q,wr]} /* Handgelenk */const an=new THREE.Group();an.position.y=-lower;q.add(an);mk(partsGeo([[lw*1.05,.07,.26,0,-.02,.07,'#3a2a1c']]),an);return [p,q,an]}; // Sprunggelenk: Fuß rollt ab
     const legL=joint(body,.11,0,.46,.17,'#5a4430',.45,.13,'#4e3a28',true),legR=joint(body,-.11,0,.46,.17,'#5a4430',.45,.13,'#4e3a28',true);
     const armL=joint(torso,.26,.47,.3,.12,tun[i],.27,.1,skin,false),armR=joint(torso,-.26,.47,.3,.12,tun[i],.27,.1,skin,false);
     const limbs={legL,legR,armL,armR,torso,head};
@@ -1381,7 +1381,9 @@ function settlerTick(dt,t){
       // Fußwinkel zum Boden: Ferse zuerst (Zehen hoch), flach in der Standphase, Abrollen über die Zehen, in der Schwungphase leicht angehoben
       const g=(-.3*(1-sm(1.57,2.1,q))*sm(.6,1.57,q)+.65*sm(3.6,4.7,q)*(1-sm(4.7,5.4,q))-.12*sm(5.3,6.1,q)-.12*(1-sm(.2,1.0,q))*(q<1.6?1:0))*w;
       P[0].rotation.x=hip*ns-1.5*sk;P[1].rotation.x=knee*ns+1.5*sk;P[2].rotation.x=(g-hip-knee+.0)*ns+0*sk};
-    const arm=(P,p,side)=>{P[0].rotation.x=(o.armA*Math.sin(p)*w)*ns-.5*sk;P[0].rotation.z=side*(.08+.04*sk);P[1].rotation.x=-(.2+.35*w*Math.max(0,Math.sin(p)))*ns-.9*sk};
+    // Arm: Schulter pendelt, Ellbogen schwingt zeitversetzt nach (stark gebeugt beim Vorschwingen, fast gestreckt hinten), Handgelenk folgt noch später
+    const arm=(P,p,side)=>{const sh=o.armA*Math.sin(p)*w,el=.15+(.12+.5*Math.pow(Math.max(0,-Math.sin(p-.45)),1.3))*w,wr=.22*Math.sin(p-.9)*w;
+      P[0].rotation.x=sh*ns-.5*sk;P[0].rotation.z=side*(.08+.04*sk+.03*w*Math.max(0,-Math.sin(p)));P[1].rotation.x=-el*ns-.9*sk;P[2].rotation.x=(wr-.08)*ns+.3*sk;P[2].rotation.z=side*.1};
     leg(L.legL,ph);leg(L.legR,ph+Math.PI);arm(L.armL,ph+Math.PI,1);arm(L.armR,ph,-1);
     // Gewichtsverlagerung: Becken federt (tief beim Auftritt, hoch in der Standmitte), schiebt sich über das Standbein und kippt leicht; Oberkörper dreht gegen, Kopf gleicht aus
     const st=-Math.cos(ph); // >0: linkes Bein trägt
