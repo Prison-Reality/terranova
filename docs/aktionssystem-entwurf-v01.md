@@ -293,7 +293,6 @@ Christian hat die Grundbedürfnisse festgelegt: **Schlafen, Essen, Trinken, Fort
 | Angst | Wölfe in der Nacht, allein weit draußen | Nähe zu Feuer und Gruppe | weniger Erkunden, bleibt beim Feuer |
 | Einsamkeit | lange ohne andere | Plaudern (hingehen, Gemurmel), Abend am Feuer | sucht Gesellschaft |
 | Nähe | langsam (Erwachsene) | Zweisamkeit unter dem Fell | Paar mit größter Sehnsucht zieht sich zurück, nur wenn Hunger, Durst, Kälte und Angst erfüllt sind |
-
 | Gesundheit (krank) | Wunden (Kratzer beim Sammeln, Stürze), Entzündung, Gift (giftige Pilze/Beeren), Verdorbenes | Wunden heilen, Gift baut sich ab; Ausruhen beschleunigt | ab 50 langsamer (-30 %), keine Zweisamkeit ab 40 |
 
 Giftiges lernt die Gruppe beim ersten Vorfall („Wissen ist Fortschritt“): danach lässt sie die Sorte stehen und wirft sie aus dem Vorrat. Giftige Varianten sind an der Form erkennbar (Pilz: hoch, flacher Hut mit Punkten, Ring; Beeren: große Einzelbeeren).
