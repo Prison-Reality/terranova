@@ -81,7 +81,7 @@ function settlerTick(dt,t){
   if(!settlers){if(startProps&&startFx)settlers=makeSettlers();else return}
   const a=dist-1,vis=a<.085&&view==='biome';settlers.G.visible=vis;const F=startFx,B=F.B,fire=settlers.fire;
   // Spieluhr: Tag = 6 min, Nacht ist ein Viertel davon und läuft 3x schneller (kurze Nächte)
-  const S=settlers;if(!S.food){foodSetup(S);discSetup(S)}if(S.buzz)fliesTick(S,t);fogVisTick(S,t);const tod0=(S.clock/DAY+.08)%1;S.clock+=dt*(tod0>.75?NIGHT_FF:1);
+  const S=settlers;if(!S.food){foodSetup(S);discSetup(S)}if(typeof saveTick==='function')saveTick(t);if(S.buzz)fliesTick(S,t);fogVisTick(S,t);const tod0=(S.clock/DAY+.08)%1;S.clock+=dt*(tod0>.75?NIGHT_FF:1);
   const tod=(S.clock/DAY+.08)%1,day=Math.floor(S.clock/DAY+.08),night=tod>.75,evening=tod>.66&&!night;
   const range=Math.min(.05,.012+.007*day);
   if(day!==S.day){S.day=day;for(const q of S.dead){q.n=Math.min(q.max,q.n+2);q.sticks.forEach((m,i)=>m.visible=i<q.n)}foodDay(S);healthDay(S);matDay(S)} // Totholz und Nahrung wachsen nach, Wunden entzünden sich, Vergammeltes fliegt raus
@@ -105,9 +105,10 @@ function settlerTick(dt,t){
     if(kid&&!night&&!evening&&o.st!=='home'){const m=o.mother; // Kinder folgen tagsüber der Mutter
       if(o.d.distanceTo(m.d)>.0005&&(o.st!=='walk'||o.tm<=0||o.tgt.distanceTo(m.d)>.0004)){o.tgt=offsetDir(m.d,B,.00022,.00012);o.st='walk';o.tm=2;o.stuck=0}else if(o.st!=='walk'){o.st='idle';o.tm=1}}
     if(night||evening)o.order=null;
-    if(o.st==='idle'&&o.tm<=0&&!night&&!evening){if(o.order)orderStep(o,S,t);else chooseAction(o,S,tod,t)}
+    if(o.hunt&&!kid)huntTick(o,S,dt,t,night||evening);
+    if(o.st==='idle'&&o.tm<=0&&!night&&!evening&&!o.hunt){if(o.order)orderStep(o,S,t);else chooseAction(o,S,tod,t)}
     if(o.job)jobTick(o,dt*hf,S,t);
-    if(o.st==='idle'&&o.tm<=0&&!kid){ // Erkunden: zum Rand des Nebels (Fog of War), nicht kreuz und quer durchs Bekannte
+    if(o.st==='idle'&&o.tm<=0&&!kid&&!o.hunt){ // Erkunden: zum Rand des Nebels (Fog of War), nicht kreuz und quer durchs Bekannte
       const O=o.order,ctr=O&&O.tut==='erkunden'&&O.ziel||fire,left=Math.max(0,(.64-tod)*DAY),budget=ctr===fire?Math.min(.07,left*.00072*o.vs*.45):.012;
       const best=frontier(o,ctr,S,budget,t);if(best){o.tgt=best;o.st='walk';o.tm=10+o.d.distanceTo(best)/.0006;o.stuck=0;o.explore=true}else o.tm=2}
     const jm=o.st==='job'&&o.job&&(o.job.ph==='gehen'||o.job.ph==='tragen'),carry=o.job&&o.job.load>0?o.job.a.tempo:1;

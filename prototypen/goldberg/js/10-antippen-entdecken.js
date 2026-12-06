@@ -6,7 +6,8 @@ IC.feuer='<svg width="22" height="22" viewBox="0 0 24 24" aria-hidden="true"><pa
 IC.vorrat='<svg width="22" height="22" viewBox="0 0 24 24" aria-hidden="true"><path d="M3 20h18M5 20c0-4 3-7 7-7s7 3 7 7" fill="none" stroke="currentColor" stroke-width="2"/><circle cx="9" cy="11" r="2.3" fill="none" stroke="currentColor" stroke-width="1.8"/><circle cx="14.5" cy="10" r="2.3" fill="none" stroke="currentColor" stroke-width="1.8"/></svg>';
 // Wirkung hergestellter Dinge (beim Antippen in der Ablage)
 const WIRK={faustkeil:['Feuerholz geht schneller',['werkzeug']],grabstock:['Wurzeln ausgraben geht doppelt so schnell',['werkzeug']],schnur:['Zum Binden und Knüpfen',['rohstoff']],
-  beutel:['Damit holen sie Wasser, abends wird am Feuer getrunken',['werkzeug']],wasser:['Trinkwasser im Beutel',['wasser','vorrat']],speer:['Wölfe bleiben weiter weg, die Wache hat weniger Angst',['werkzeug','schutz']],
+  korb:['Beeren, Obst und Pilze sammeln geht schneller',['werkzeug']],
+  beutel:['Damit holen sie Wasser, abends wird am Feuer getrunken',['werkzeug']],wasser:['Trinkwasser im Beutel',['wasser','vorrat']],speer:['Zum Jagen, auch auf größeres Wild. Wölfe bleiben weiter weg, die Wache hat weniger Angst',['werkzeug','schutz']],
   schmuck:['Wer sie trägt, fühlt sich wohl und weniger allein',['schutz']],stein:['Rohstoff zum Kombinieren',['rohstoff']],fasern:['Rohstoff zum Kombinieren',['rohstoff']]};
 IC.werkzeug='<svg width="22" height="22" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 20l10-10" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"/><path d="M11 5l4-2 6 6-2 4-3-1-4-4z" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round"/></svg>';
 IC.schutz='<svg width="22" height="22" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3l8 3v6c0 5-3.5 8-8 9-4.5-1-8-4-8-9V6z" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round"/></svg>';
@@ -20,10 +21,10 @@ function objFind(d){const S=settlers,C=[],add=(p,r,f)=>{const v=p.distanceTo(d);
     return [{beeren:'Beerenbusch',obst:'Obstbaum',pilze:'Speisepilze',wurzeln:'Wurzelpflanze'}[q.typ],['nahrung'],lft]});
   for(const q of S.dead)add(q.tree.d,.0006,()=>['Baum mit Totholz',['brennholz'],q.n+' Äste am Boden']);
   for(const q of S.mats||[])add(q.pos,.0004,()=>[q.typ==='stein'?'Kiesel am Ufer':'Schilf',['rohstoff'],q.n>0?q.n+' übrig, kommt nach':'leer, kommt nach']);
-  if(S.mg)add(offsetDir(S.pile,S.B,0,.00055),.0005,()=>['Ablage',['rohstoff','vorrat'],Object.keys(S.mg).filter(k=>invN(k)>0).map(k=>ITEM[k]+' '+invN(k)).join(', ')||'leer']);
+  if(S.mg)add(offsetDir(S.pile,S.B,0,.00055),.0005,()=>['Ablage',['rohstoff','vorrat'],(Object.keys(S.mg).filter(k=>invN(k)>0).map(k=>ITEM[k]+' '+invN(k)).join(', ')||'leer')+' · Tippe ein Ding an. Mehr im Wissen am Feuer']);
   const wp=(G,x,y,z)=>{const v=new THREE.Vector3(x,y,z);G.updateMatrixWorld(true);G.localToWorld(v);planet.worldToLocal(v);return v.normalize()};
   if(S.wsN&&S.wsG)for(let i=0;i<S.wsN;i++)add(wp(S.wsG,...S.wsP[i]),.0009,()=>['Windschirm',['schutz'],S.wsN+' von 3 Abschnitten · '+(S.wsN>=2?'hält den Wind ab: am Feuer bleibt es warm, auch wenn es herunterbrennt; nachts weniger Angst':'hält etwas Wind ab, ab 2 Abschnitten bleibt es am Feuer warm')]);
-  if(S.mgG)for(const k in WIRK)if(invN(k)>0&&S.mgL[k]){const [,x,z]=S.mgL[k];add(wp(S.mgG,x,.05,z),.00028,()=>[ITEM[k]+' ('+invN(k)+')',WIRK[k][1],WIRK[k][0]])}
+  if(S.mgG)for(const k in WIRK)if(invN(k)>0&&S.mgL[k]){const [,x,z]=S.mgL[k];add(wp(S.mgG,x,.05,z),.0004,()=>[ITEM[k]+' ('+invN(k)+')',WIRK[k][1],WIRK[k][0]])}
   for(const tr of startProps.trees)add(tr.d,tr.k===7?.0004:.0005,()=>tr.k===7?['Busch',[],'']:[tr.k===1?'Nadelbaum':'Laubbaum',[],'Holz zum Bauen (später)']);
   for(const r of startProps.obst)if(r.r>.0003&&!startProps.trees.some(tr=>tr.d===r.d))add(r.d,r.r+.0002,()=>[r.r>.0008?'Riesiger Felsbrocken':'Felsbrocken',['rohstoff'],'Stein für Werkzeuge (später)']);
   if(fauna)for(const a of fauna.list)if(a.d)add(a.d,.0006,()=>[{deer:'Hirsch',rabbit:'Kaninchen',duck:'Ente',bird:'Vogel',wolf:'Wolf'}[a.type]||'Tier',['wild'],'Jagd kommt später']);

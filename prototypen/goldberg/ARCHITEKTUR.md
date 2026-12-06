@@ -21,6 +21,8 @@ Stand 06.12.2026. Browser-Prototyp (three.js r128 von cdnjs), ohne Build-Schritt
 | `11-nacht-tag.js` | Nacht (Wache, Schlafplätze, Wölfe, Zweisamkeit, Nachwuchs), Sonnenstand, Nachtdunkel | `nightTick`, `trystTick`, `dayTick` |
 | `12-nebel-steuerung-start.js` | Fog of War, Zoomgrenzen, Schatten-Pass, Gesten, UI, Hauptschleife, `window.__gb` für Tests | `fmPaint/fmAt`, `zoomTo`, `loop`, `build` |
 | `13-wissen.js` | Wissensbuch am Feuer (Lagerfeuer antippen): Einträge aus dem Spielzustand, 8 Wissensgebiete mit Epochennamen, Gewissheit als Symbol + Wort | `learn`, `wbEntries`, `wbToggle` |
+| `14-spielstand.js` | Spielstand: automatisch sichern (localStorage + Artifact-Datenbank `data/users/<id>/spielstand`), beim Start fortsetzen, Format `SAVE_V`, Kopieren/Einfügen, Neue Welt; `?neu` startet frisch | `saveGather`, `saveApply`, `saveNow`, `newWorld` |
+| `15-jagd.js` | Jagd: anschleichen, werfen, Fleisch ans Feuer; Tiere kommen zurück | `huntStart`, `huntTick`, `huntPrey` |
 
 ## Kernsysteme
 

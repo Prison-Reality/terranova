@@ -45,6 +45,8 @@ body.clean .snd{display:none}
 .wbBody{overflow-y:auto;padding:4px 14px 14px;-webkit-overflow-scrolling:touch}.wbBody section{margin-top:12px}.wbBody h3{display:flex;align-items:center;gap:8px;margin:0 0 6px;font-size:16px}.wbBody h3 small{margin-left:auto;font-weight:400;opacity:.75;font-size:13px}
 .wbRow{display:flex;align-items:center;gap:10px;justify-content:space-between;padding:7px 10px;margin:4px 0 4px 30px;border-radius:10px;border:1px solid rgba(255,255,255,.35)}.wbRow.g0{border-style:dotted}.wbRow.g1{border-style:dashed;font-style:italic}.wbRow.g3{border-width:2px}
 .wbRow .gew{flex:none;display:inline-flex;align-items:center;gap:4px;font-size:12px;font-weight:600;font-style:normal;padding:2px 8px 2px 4px;border:1px solid rgba(255,255,255,.55);border-radius:20px}.wbRow .gew svg{width:16px;height:16px}
+.wbSave{display:flex;gap:6px;flex-wrap:wrap;margin-bottom:8px}.wbSave button{min-height:44px;padding:0 12px;border-radius:10px;border:1px solid rgba(255,255,255,.45);background:rgba(255,255,255,.1);color:#f4f1ea;font:600 13px system-ui,sans-serif}
+.wbDing b{display:block}.wbDing small{display:block;opacity:.85;font-size:13px}
 .wb footer{padding:8px 16px 12px;font-size:12px;opacity:.75;border-top:1px solid rgba(255,255,255,.15)}
 .kb{position:fixed;left:50%;transform:translateX(-50%);bottom:max(10px,env(safe-area-inset-bottom));width:min(760px,calc(100% - 20px));z-index:6;background:rgba(18,20,24,.86);color:#f4f1ea;border:1px solid rgba(255,255,255,.22);border-radius:18px;padding:12px;font:15px/1.3 system-ui,sans-serif;backdrop-filter:blur(10px);-webkit-backdrop-filter:blur(10px)}
 .kb[hidden],.kbhint[hidden],.kblbl[hidden]{display:none}
@@ -97,7 +99,7 @@ body:not(.clean) .snd{top:auto;bottom:max(12px,env(safe-area-inset-bottom));righ
 <div id="kbLbl" class="kblbl" hidden></div>
 <div id="oinfo" class="oinfo off" hidden role="status" aria-live="polite"></div>
 <div id="evt" class="evt" hidden role="status" aria-live="polite"></div>
-<div id="wb" class="wb" hidden role="dialog" aria-label="Wissen der Gruppe"><header><div><b>Wissen am Feuer</b><small id="wbFire"></small></div><button id="wbX" aria-label="Schließen">✕ Schließen</button></header><div id="wbBody" class="wbBody"></div><footer>Jede Zeile zeigt mit Symbol und Wort, wie sicher sich die Gruppe ist. Erneut aufs Feuer tippen schließt das Buch.</footer></div>
+<div id="wb" class="wb" hidden role="dialog" aria-label="Wissen der Gruppe"><header><div><b>Wissen am Feuer</b><small id="wbFire"></small></div><button id="wbX" aria-label="Schließen">✕ Schließen</button></header><div id="wbBody" class="wbBody"></div><footer><div class="wbSave"><button id="wbCopy">Spielstand kopieren</button><button id="wbPaste">Spielstand einfügen</button><button id="wbNew">Neue Welt</button></div>Jede Zeile zeigt mit Symbol und Wort, wie sicher sich die Gruppe ist. Erneut aufs Feuer tippen schließt das Buch.</footer></div>
 <div id="disc" class="disc" hidden role="status" aria-live="polite"><span id="discIc"></span><span id="discT"></span><button class="go" id="discGo">Gehe zu</button><button id="discX" aria-label="Schließen">✕ Schließen</button></div>
 <div id="seedLbl" class="seedlbl" aria-live="polite"></div>
 <div class="info" id="info"><b>Wird geladen …</b></div>
@@ -116,5 +118,7 @@ body:not(.clean) .snd{top:auto;bottom:max(12px,env(safe-area-inset-bottom));righ
 <script src="js/11-nacht-tag.js"></script>
 <script src="js/12-nebel-steuerung-start.js"></script>
 <script src="js/13-wissen.js"></script>
+<script src="js/14-spielstand.js"></script>
+<script src="js/15-jagd.js"></script>
 </body>
 </html>

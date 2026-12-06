@@ -16,6 +16,7 @@ const TUT={
   feuerholz:{t:'Feuerholz sammeln',ic:'holz',ein:'sammelt Feuerholz',mehr:'sammeln Feuerholz',wo:[['naechst','Am nächsten Baum','am nächsten Baum'],['tippen','Baum antippen','an dem Baum, den du antippst']]},
   nahrung:{t:'Nahrung sammeln',ic:'beere',ein:'sammelt',mehr:'sammeln',wo:[['beeren','Beeren','Beeren'],['obst','Obst','Obst'],['pilze','Pilze','Pilze'],['wurzeln','Wurzeln','Wurzeln'],['tippen','Fundstelle antippen','Nahrung an der Stelle, die du antippst']]},
   rohstoff:{t:'Rohstoffe sammeln',ic:'geo',ein:'sammelt',mehr:'sammeln',wo:[['stein','Steine','Steine'],['fasern','Fasern (Schilf)','Fasern']]},
+  jagen:{t:'Jagen',ic:'tier',ein:'jagt',mehr:'jagen',wo:[['naechst','Nächstes Wild',''],['tippen','Tier antippen','das Tier, das du antippst']]},
   nachlegen:{t:'Holz nachlegen',ic:'feuer',ein:'legt Holz ins Feuer',mehr:'legen Holz ins Feuer',nacht:true,wo:[['-','Ins Lagerfeuer','']]},
   kombinieren:{t:'Kombinieren',ic:'funke',ein:'kombiniert',mehr:'kombinieren',wo:[['mix','',''] ]},
   erkunden:{t:'Erkunden',ic:'erk',ein:'erkundet',mehr:'erkunden',wo:[['frei','Wo es noch unbekannt ist',', wo es noch unbekannt ist'],['tippen','Ort antippen','rund um den Ort, den du antippst']]},
@@ -26,7 +27,8 @@ const $=id=>document.getElementById(id);
 function kbNight(){if(!settlers)return false;const tod=(settlers.clock/DAY+.08)%1;return tod>.66}
 function kbAd(){return settlers.list.filter(o=>o.kind!=='kind')}
 function kbWho(){return KB.wer==='alle'?kbAd():kbAd().filter(o=>o.name===KB.wer)}
-function kbWerT(){} /* Name und Zustand stehen schon am Siedler */
+function kbWerT(){const o=settlers.list.find(q=>q.name===KB.wer),e=$('kbWerT');if(!o){e.textContent='Tut';return}const p=[];  /* Name steht am Siedler; hier nur, was er gerade hält oder trägt */
+  if(o.thM&&o.thM.visible&&WIRK[o.thK])p.push('hält '+ITEM[o.thK]+': '+WIRK[o.thK][0]);if(o.schmuck)p.push('trägt eine Kette: '+WIRK.schmuck[0]);e.textContent=p.length?'Tut · '+p.join(' · '):'Tut'}
 function kbRender(){if(!settlers)return;const T=TUT[KB.tut];if(!T.wo.some(w=>w[0]===KB.wo))KB.wo=T.wo[0][0];
   const btn=(grp,val,html,on)=>`<button class="kb-o" data-g="${grp}" data-v="${val}" aria-pressed="${on}">${html}</button>`;
   const solo=KB.sel&&kbAd().includes(KB.sel); /* angetippte Person: nur sie zeigen */
@@ -53,6 +55,7 @@ for(const id of ['kb','kbHint'])for(const ev of ['pointerdown','touchend','wheel
 // Befehl an die Siedler übergeben. Wer Holz trägt, bringt es erst zum Stapel (Entwurf Kap. 8)
 function kbGive(ziel,tree){const S=settlers;for(const o of kbWho()){
   if(KB.tut==='auto'){o.order=null;continue}
+  if(KB.tut==='jagen'){if(!huntStart(o,tree&&tree.wild?tree.a:null))evt(invN('speer')>0?'Kein Wild in der Nähe':'Kein Wild in der Nähe, das man mit bloßen Händen fangen kann','tier');continue}
   if(KB.tut==='nachlegen'){if(S.wood<1){evt('Am Holzstapel ist kein Holz mehr','holz');continue}if(o.job&&o.job.a.id==='nachlegen')continue;if(o.job){if(o.job.load>0)jobRelease(o.job);jobEnd(o)}if(o.st==='sleep'||o.st==='sit'||o.st==='walk'||o.st==='home')o.st='idle';o.order=null;jobStart(o,'nachlegen');continue}
   if(KB.tut==='kombinieren'){if(o!==kbWho()[0])continue;if(o.job)jobEnd(o);if(o.st==='walk')o.st='idle';if(!mixStart(o,KB.mix))evt('Das ist nicht mehr alles da','frage');o.order=null;KB.mix=[];continue}
   const O={tut:KB.tut,ziel:ziel&&ziel.clone(),tree,arr:false,tries:0,typ:KB.tut==='nahrung'||KB.tut==='rohstoff'?(tree?tree.typ:KB.wo):null};
@@ -75,6 +78,7 @@ const KV=new THREE.Vector3();
 function scr(o,up){o.g.getWorldPosition(KV);KV.addScaledVector(KV.clone().normalize(),up||0);KV.project(camera);return [(KV.x+1)/2*innerWidth,(1-KV.y)/2*innerHeight,KV.z]}
 function orderTap(x,y){if(!settlers||!settlers.G.visible)return false;const S=settlers;
   if(KB.wait){const d=tapDir(x,y);if(!d)return true;
+    if(KB.tut==='jagen'){const a=huntPrey(null,d);if(!a){kbHint(invN('speer')>0?'Dort ist kein Wild. Tippe auf ein Tier':'Dort ist kein Wild, das man mit bloßen Händen fangen kann. Tippe auf ein Tier');return true}kbGive(null,{wild:true,a,pos:a.d});kbClose();return true}
     if(KB.tut==='feuerholz'){let best=null,bd=.0025;for(const q of S.dead){const v=q.tree.d.distanceTo(d);if(v<bd&&q.n>0){bd=v;best=q}}
       if(!best){kbHint('Dort liegt kein Totholz. Tippe auf einen Baum mit Ästen am Boden');return true}kbGive(null,best)}
     else if(KB.tut==='nahrung'){let best=null,bd=.0025;for(const q of S.srcs){const v=q.pos.distanceTo(d);if(v<bd&&q.n>0){bd=v;best=q}}

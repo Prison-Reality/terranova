@@ -3,7 +3,9 @@ const SIZES=[6,8,9,10,11]; // GP(n,0): Facetten = 10n²+2
 // Planetenansicht: ohne Bedienelemente und Texte, Terrain auch weit draußen, GP(11,0)=1212 fest. Alte Werkzeuge mit ?debug
 const DEBUG=/[?&]debug/.test(location.search);if(!DEBUG)document.body.classList.add('clean');
 // Startwert: jede Sitzung eine neue Welt; ?seed=123 wiederholt eine Welt (Startwert steht kurz unten links und in der Adresse)
-const SEED_Q=/[?&]seed=(\d+)/.exec(location.search);let N=11, seed=SEED_Q?Math.max(1,+SEED_Q[1]%2147483647):1+Math.floor(Math.random()*999999), showPent=false;
+// Spielstand (js/14-spielstand.js): lokaler Stand wird hier schon gelesen, damit die Welt gleich mit dem richtigen Startwert entsteht; ?neu = frisch beginnen
+const SAVE_V=1,SAVE_KEY='terranova.goldberg.spielstand',NEU_Q=/[?&]neu\b/.test(location.search);let SAVE0=null;try{if(!NEU_Q){const t=localStorage.getItem(SAVE_KEY);const j=t&&JSON.parse(t);if(j&&j.seed&&(j.v||0)<=SAVE_V)SAVE0=j}}catch(e){}
+const SEED_Q=/[?&]seed=(\d+)/.exec(location.search);let N=11, seed=SEED_Q?Math.max(1,+SEED_Q[1]%2147483647):SAVE0?SAVE0.seed:1+Math.floor(Math.random()*999999), showPent=false;
 try{const u=new URL(location.href);u.searchParams.set('seed',seed);history.replaceState(null,'',u)}catch(e){}
 const info=document.getElementById('info');
 
