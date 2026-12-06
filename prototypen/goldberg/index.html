@@ -28,6 +28,7 @@ button:focus-visible{outline:2px solid var(--acc);outline-offset:2px}
 .info b{font-size:16px}.info .m{color:var(--muted);font-size:13px}
 .sw{display:inline-block;width:12px;height:12px;border-radius:3px;margin-right:6px;vertical-align:-1px}
 .legend{position:fixed;right:12px;bottom:max(12px,env(safe-area-inset-bottom));background:var(--panel);border:1px solid var(--line);border-radius:14px;padding:10px 12px;font-size:13px;display:grid;grid-template-columns:auto auto;gap:4px 14px}
+.legend[hidden]{display:none}
 .legend .off{opacity:.35}.legend .ab{display:inline-block;min-width:1.7em;font-weight:800}.legend small{color:var(--muted)}
 .kv{display:grid;grid-template-columns:auto auto;gap:2px 14px;margin-top:6px;font-size:14px}.kv span{color:var(--muted)}.kv b{font-weight:600;text-align:right;white-space:nowrap}
 @media(max-width:700px){.legend{display:none}h1{font-size:15px}}
@@ -40,7 +41,7 @@ button:focus-visible{outline:2px solid var(--acc);outline-offset:2px}
   <div class="seg" id="sizes" role="group" aria-label="Planetengröße"></div>
   <div class="seg" id="views" role="group" aria-label="Ansicht"><button data-v="biome" aria-pressed="true">Biome</button><button data-v="elev" aria-pressed="false">Höhe</button><button data-v="temp" aria-pressed="false">Temperatur</button><button data-v="moist" aria-pressed="false">Feuchte</button><button data-v="plates" aria-pressed="false">Platten</button></div>
   <button class="btn" id="reroll">Würfeln</button>
-  <button class="btn" id="lbl" aria-pressed="true">Text</button>
+  <button class="btn" id="lbl" aria-pressed="false">Text</button>
   <button class="btn" id="pent" aria-pressed="false">Fünfecke</button>
   <button class="btn" id="reset">Zurück</button>
 </div>
@@ -260,7 +261,7 @@ function build(regen){
     if(r>1.0005)for(let i=0;i<k;i++){const j=(i+1)%k;push(f,top[i],bot[i],bot[j],1);push(f,top[i],bot[j],top[j],1)}
     faceTris[f.id].push(triFace.length);
   }
-  mesh=new THREE.Mesh(new THREE.BufferGeometry(),new THREE.MeshLambertMaterial({vertexColors:true,flatShading:true,polygonOffset:true,polygonOffsetFactor:1,polygonOffsetUnits:1}));
+  mesh=new THREE.Mesh(new THREE.BufferGeometry(),new THREE.MeshLambertMaterial({vertexColors:true,flatShading:true,polygonOffset:true,polygonOffsetFactor:1,polygonOffsetUnits:1,transparent:true}));
   mesh.geometry.setAttribute('position',new THREE.Float32BufferAttribute(pos,3));
   mesh.geometry.setAttribute('color',new THREE.Float32BufferAttribute(new Float32Array(pos.length),3));
   mesh.geometry.computeVertexNormals();mesh.userData.side=side;
@@ -316,12 +317,22 @@ float vnoise(vec3 x){vec3 i=floor(x),f=fract(x);f=f*f*(3.0-2.0*f);
              mix(mix(hash(i+vec3(0,0,1)),hash(i+vec3(1,0,1)),f.x),mix(hash(i+vec3(0,1,1)),hash(i+vec3(1,1,1)),f.x),f.y),f.z)*2.0-1.0;}
 float fbm3(vec3 p){return .55*vnoise(p)+.3*vnoise(p*2.03+7.1)+.15*vnoise(p*4.11+3.3);}
 `;
+// ---------- Schatten: Sonnen-Shadowmap um den sichtbaren Ausschnitt (nur Nahansicht) ----------
+const SH_N=2048,SH_ALT=.3;
+const SHU={shMap:{value:null},shMat:{value:new THREE.Matrix4()},shOn:{value:0},shTx:{value:1/SH_N},shB:{value:.002},shO:{value:.0001},shSun:{value:SUN_W}};
+const SH_GLSL=`#include <packing>
+    uniform sampler2D shMap;uniform mat4 shMat;uniform float shOn,shTx,shB,shO;uniform vec3 shSun;
+    float shadowAt(vec3 w,vec3 n){if(shOn<=0.0)return 1.0;vec4 c=shMat*vec4(w+n*shO,1.0);vec3 p=c.xyz*.5+.5;
+      float e=min(min(p.x,1.0-p.x),min(p.y,1.0-p.y));if(e<=0.0||p.z>=1.0)return 1.0;float s=0.0;
+      for(int i=-1;i<=1;i++)for(int j=-1;j<=1;j++)s+=step(p.z-shB,unpackRGBAToDepth(texture2D(shMap,p.xy+vec2(float(i),float(j))*shTx)));
+      return mix(1.0,s/9.0,shOn*smoothstep(0.0,.08,e));}`;
 const tMatS=new THREE.ShaderMaterial({
-  uniforms:{sunL:{value:new THREE.Vector3()},camL:{value:new THREE.Vector3()},haze:{value:new THREE.Color('#9fb6d0')},time:{value:0},tCen:{value:new THREE.Vector3(9,9,9)},tR:{value:.016},tGrow:{value:0}},
-  vertexShader:`attribute vec3 color;attribute vec4 bio;attribute vec4 clim;attribute vec4 fty;attribute vec4 ex;attribute vec4 ex2;attribute vec4 ex3;varying vec3 vP,vN,vC;varying vec4 vB;varying float vT,vTu,vE,vFo;varying vec4 vFt,vX,vX2,vX3;
-    void main(){vFt=fty;vX=ex;vX2=ex2;vX3=ex3;vT=clim.x;vTu=clim.y;vE=clim.z;vFo=clim.w;vP=position;vN=normal;vC=color;vB=bio;gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.0);}`,
-  fragmentShader:`precision highp float;uniform vec3 sunL,camL,haze;uniform float time,tR,tGrow;uniform vec3 tCen;varying vec3 vP,vN,vC;varying vec4 vB;varying float vT,vTu,vE,vFo;varying vec4 vFt,vX,vX2,vX3;
+  uniforms:{sunL:{value:new THREE.Vector3()},camL:{value:new THREE.Vector3()},haze:{value:new THREE.Color('#9fb6d0')},time:{value:0},tCen:{value:new THREE.Vector3(9,9,9)},tR:{value:.016},tGrow:{value:0},...SHU},
+  vertexShader:`attribute vec3 color;attribute vec4 bio;attribute vec4 clim;attribute vec4 fty;attribute vec4 ex;attribute vec4 ex2;attribute vec4 ex3;varying vec3 vP,vN,vC;varying vec4 vB;varying float vT,vTu,vE,vFo;varying vec4 vFt,vX,vX2,vX3;varying vec3 vW,vNW;
+    void main(){vW=(modelMatrix*vec4(position,1.0)).xyz;vNW=mat3(modelMatrix)*normal;vFt=fty;vX=ex;vX2=ex2;vX3=ex3;vT=clim.x;vTu=clim.y;vE=clim.z;vFo=clim.w;vP=position;vN=normal;vC=color;vB=bio;gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.0);}`,
+  fragmentShader:`precision highp float;uniform vec3 sunL,camL,haze;uniform float time,tR,tGrow;uniform vec3 tCen;varying vec3 vP,vN,vC;varying vec4 vB;varying float vT,vTu,vE,vFo;varying vec4 vFt,vX,vX2,vX3;varying vec3 vW,vNW;
     ${NOISE_GLSL}
+    ${SH_GLSL}
     float duneP(float ph){float s=fract(ph/6.2831853);float x=s<.78?s/.78:(1.0-s)/.22;return x*x*(3.0-2.0*x);}
     float relief(vec3 p){return fbm3(p*900.0)*.65+fbm3(p*3600.0)*.3+vnoise(p*11000.0)*.05;}
     // Frostmusterboden: Abstand zur Zellgrenze (Voronoi F2-F1)
@@ -491,7 +502,7 @@ const tMatS=new THREE.ShaderMaterial({
       proc=mix(proc,vec3(.48,.46,.43),smoothstep(.12,.2,sl)*(1.0-fjw)*(1.0-kaw)*(1.0-plw));
       vec3 base=mix(vC*(.92+.16*m2),proc,mats);
       // (4) Licht: Sonne schräg, Himmel blau von oben, Boden warm von unten
-      float dif=max(dot(N,sunL),0.0),sky=dot(N,up)*.5+.5;float isp=gw*pow(max(dot(reflect(-V,N),sunL),0.0),30.0)*.18;
+      float shd=shadowAt(vW,normalize(vNW)),dif=max(dot(N,sunL),0.0)*shd,sky=dot(N,up)*.5+.5;float isp=shd*gw*pow(max(dot(reflect(-V,N),sunL),0.0),30.0)*.18;
       vec3 col=base*(mix(vec3(.22,.20,.18),vec3(.42,.47,.56),sky)+dif*vec3(1.0,.95,.85)*.95);
       col+=vec3(isp);
       if(riv>0.0){float rF=.03+.97*pow(1.0-max(dot(V,up),0.0),5.0);float st=vnoise(vP*vec3(9000.0,9000.0,9000.0)+vec3(time*.6,time*.2,time*.4))*.5+.5;
@@ -538,7 +549,7 @@ const tMatS=new THREE.ShaderMaterial({
         float F=.02+.98*pow(1.0-max(dot(V,Nw),0.0),5.0);
         vec3 skyC=mix(vec3(.55,.66,.80),vec3(.75,.80,.86),cold);
         wc=mix(wc,skyC,F*.8);
-        float sp=pow(max(dot(reflect(-V,Nw),sunL),0.0),180.0);wc+=vec3(1.0,.95,.85)*sp*.9;wc*=(.92+.12*m1)*(1.0+clamp((dot(Nw,sunL)-dot(up,sunL))*5.0,-.35,.35)*ow);
+        float sp=pow(max(dot(reflect(-V,Nw),sunL),0.0),180.0)*shd;wc+=vec3(1.0,.95,.85)*sp*.9;wc*=(.92+.12*m1)*(1.0+clamp((dot(Nw,sunL)-dot(up,sunL))*5.0,-.35,.35)*ow);
         // Brandung: Schaumlinie am Ufer + Wellenbänder, die mit der Tiefe auflaufen
         float fn=fbm3(vP*3000.0+vec3(0.0,tt*.1,0.0));
         float aaB=1.0-smoothstep(.25,.6,fwE*.9/6.2832);
@@ -722,10 +733,15 @@ function refreshCoarseIndex(){
   const L=[];for(const f of faces){if(tiles.has(f.id))continue;const [s,c]=coarse.lranges[f.id];for(let i=s*3;i<(s+c)*3;i++)L.push(coarse.lfull[i])}
   coarse.lines.geometry.setAttribute('position',new THREE.Float32BufferAttribute(L,3));
 }
-function setTerrainVisible(on){
-  mesh.visible=lines.visible=!on;arrows.visible=!on&&view==='plates';
-  if(coarse){coarse.mesh.visible=coarse.lines.visible=on}tileGrp.visible=on;if(selLine)selLine.visible=on;
+// Weiche Überblendung Planet <-> Terrain: fadeA 0 = Planetenmodell, 1 = Terrain; beide sind während des Wechsels sichtbar
+let fadeA=0,fadeT=performance.now();const FADE_S=.6;
+function setTerrainVisible(on){arrows.visible=!on&&view==='plates';if(selLine)selLine.visible=on;if(reduce)fadeA=on?1:0;applyFade()}
+function applyFade(){
+  const pv=fadeA<1,tv=fadeA>0;mesh.visible=pv;lines.visible=pv&&showLabels;mesh.material.opacity=1-fadeA;mesh.material.depthWrite=fadeA<.5;lines.material.opacity=.35*(1-fadeA);
+  if(coarse){coarse.mesh.visible=tv;coarse.lines.visible=tv&&showLabels}tileGrp.visible=tv;lMat.opacity=.2*fadeA;lMat.visible=showLabels;
 }
+function fadeTick(){const now=performance.now(),dt=Math.min(.1,(now-fadeT)/1000);fadeT=now;const tg=terrainOn?1:0;
+  if(fadeA!==tg)fadeA=tg>fadeA?Math.min(1,fadeA+dt/FADE_S):Math.max(0,fadeA-dt/FADE_S);if(mesh)applyFade()}
 const camL=new THREE.Vector3();let lodTick=0;
 function updateLOD(){
   if(!terrainOn||!coarse||(lodTick++%6))return;
@@ -792,7 +808,7 @@ function buildLabels(){
   labelMesh=new THREE.Mesh(g,new THREE.MeshBasicMaterial({map:labelTex,transparent:true,depthWrite:false,side:THREE.DoubleSide}));labelMesh.renderOrder=5;
   planet.add(labelMesh);labelsOnFor=terrainOn;
 }
-let labelsOnFor=null,showLabels=true;
+let labelsOnFor=null,showLabels=false; // Kürzel, Legende und Facettenlinien: vorerst aus (Schalter „Text“)
 function labelTick(){ // in der Nahansicht ausblenden (dort Info per Tippen)
   if(!labelMesh)return;if(labelsOnFor!==terrainOn&&(!terrainOn||coarse))buildLabels();
   labelMesh.visible=showLabels;labelMesh.material.opacity=Math.min(1,Math.max(0,(dist-1.12)/.12));
@@ -803,18 +819,19 @@ function labelTick(){ // in der Nahansicht ausblenden (dort Info per Tippen)
 const G_R=.011,G_S=.00011,G_MAX=42000,G_ALT=.019,G_H=.00042;
 let grass=null,gCenter=new THREE.Vector3(9,9,9),gTime=0;
 const grassMat=new THREE.ShaderMaterial({
-  uniforms:{grow:{value:1},time:{value:0},sunL:tMatS.uniforms.sunL,camL:tMatS.uniforms.camL,cenL:{value:new THREE.Vector3()},R:{value:G_R},haze:tMatS.uniforms.haze},
-  vertexShader:`attribute vec3 iPos;attribute vec4 iP;uniform float time,R,grow;uniform vec3 cenL,camL;varying float vY,vDist;varying vec3 vUp;varying vec4 vI;
+  uniforms:{grow:{value:1},time:{value:0},sunL:tMatS.uniforms.sunL,camL:tMatS.uniforms.camL,cenL:{value:new THREE.Vector3()},R:{value:G_R},haze:tMatS.uniforms.haze,...SHU},
+  vertexShader:`attribute vec3 iPos;attribute vec4 iP;uniform float time,R,grow;uniform vec3 cenL,camL;varying float vY,vDist;varying vec3 vUp,vW;varying vec4 vI;
     void main(){vec3 up=normalize(iPos);vec3 t0=normalize(cross(abs(up.y)>.98?vec3(1,0,0):vec3(0,1,0),up)),t1=cross(up,t0);
       float c=cos(iP.x),s=sin(iP.x);vec3 bx=t0*c+t1*s,bz=-t0*s+t1*c;
       float fade=1.0-smoothstep(R*.5,R,length(iPos-cenL));float h=iP.y*fade*grow,y=position.y;
       float w=sin(time*1.8+dot(iPos,vec3(9000.,7000.,8000.)))*.3+sin(time*.7+dot(iPos,vec3(2500.,-1800.,1200.)))*.45;
       vec3 p=iPos+bx*position.x*h*.11+up*y*h+(t0*.8+t1*.6)*w*y*y*h*.55+bz*y*y*h*.22;
-      vY=y;vUp=up;vI=iP;vDist=length(camL-p);gl_Position=projectionMatrix*modelViewMatrix*vec4(p,1.0);}`,
-  fragmentShader:`uniform vec3 sunL,haze;varying float vY,vDist;varying vec3 vUp;varying vec4 vI;
+      vY=y;vUp=up;vI=iP;vDist=length(camL-p);vW=(modelMatrix*vec4(iPos,1.0)).xyz;gl_Position=projectionMatrix*modelViewMatrix*vec4(p,1.0);}`,
+  fragmentShader:`uniform vec3 sunL,haze;varying float vY,vDist;varying vec3 vUp,vW;varying vec4 vI;
+    ${SH_GLSL}
     void main(){vec3 base=mix(vec3(.16,.30,.09),vec3(.42,.58,.20),vY);
       vec3 dry=mix(vec3(.38,.34,.18),vec3(.74,.66,.40),vY);base=mix(base,dry,vI.z)*(.85+.3*vI.w);
-      float dif=max(dot(vUp,sunL),0.0);vec3 col=base*(.42+.85*dif);
+      float dif=max(dot(vUp,sunL),0.0)*shadowAt(vW,normalize(vW)*2.0);vec3 col=base*(.42+.85*dif);
       col=mix(col,haze,(1.0-exp(-vDist*3.2))*.55);gl_FragColor=vec4(col,1.0);}`,
   side:THREE.DoubleSide
 });
@@ -863,21 +880,22 @@ function grassTick(dt){
 const T_R=.016,T_S=.00042,T_ALT=.032,T_H=.0011,T_MAX=12000;
 let trees=[],tCenter=new THREE.Vector3(9,9,9),treeInfo={n:0,ms:0};
 const treeMat=new THREE.ShaderMaterial({
-  uniforms:{grow:{value:1},time:{value:0},sunL:tMatS.uniforms.sunL,camL:tMatS.uniforms.camL,cenL:{value:new THREE.Vector3()},R:{value:T_R},haze:tMatS.uniforms.haze},
-  vertexShader:`attribute vec3 iPos;attribute vec4 iP;attribute float part;uniform float time,R,grow;uniform vec3 cenL,camL;varying vec3 vNw,vUp,vL;varying float vDist,vPart,vY,vSn;varying vec4 vI;
+  uniforms:{grow:{value:1},time:{value:0},sunL:tMatS.uniforms.sunL,camL:tMatS.uniforms.camL,cenL:{value:new THREE.Vector3()},R:{value:T_R},haze:tMatS.uniforms.haze,...SHU},
+  vertexShader:`attribute vec3 iPos;attribute vec4 iP;attribute float part;uniform float time,R,grow;uniform vec3 cenL,camL;varying vec3 vNw,vUp,vL,vW;varying float vDist,vPart,vY,vSn;varying vec4 vI;
     void main(){vL=position+fract(iP.z)*10.0;vec3 up=normalize(iPos);vec3 t0=normalize(cross(abs(up.y)>.98?vec3(1,0,0):vec3(0,1,0),up)),t1=cross(up,t0);
       float c=cos(iP.x),s=sin(iP.x);vec3 bx=t0*c+t1*s,bz=-t0*s+t1*c;
       float fade=1.0-smoothstep(R*.55,R*.95,length(iPos-cenL));float h=iP.y*fade*grow;
       float w=sin(time*.9+dot(iPos,vec3(3000.,2000.,2500.)))*.025*position.y*position.y;
       vec3 p=iPos+(bx*position.x+bz*position.z)*h*abs(iP.w)+up*position.y*h+t0*w*h;vSn=step(iP.w,0.0);
-      vNw=normalize(bx*normal.x+bz*normal.z+up*normal.y);vUp=up;vPart=part;vY=position.y;vI=iP;vDist=length(camL-p);
+      vNw=normalize(bx*normal.x+bz*normal.z+up*normal.y);vUp=up;vPart=part;vY=position.y;vI=iP;vDist=length(camL-p);vW=(modelMatrix*vec4(p,1.0)).xyz;
       gl_Position=projectionMatrix*modelViewMatrix*vec4(p,1.0);}`,
-  fragmentShader:`uniform vec3 sunL,haze;varying vec3 vNw,vUp,vL;varying float vDist,vPart,vY,vSn;varying vec4 vI;
+  fragmentShader:`uniform vec3 sunL,haze;varying vec3 vNw,vUp,vL,vW;varying float vDist,vPart,vY,vSn;varying vec4 vI;
     ${NOISE_GLSL}
+    ${SH_GLSL}
     void main(){float k=floor(vI.z),v=fract(fract(vI.z)*13.7),ln=vnoise(vL*22.0)*.6+vnoise(vL*55.0)*.4;
       vec3 leaf=k<.5?mix(vec3(.22,.34,.12),vec3(.38,.47,.17),v):k<1.5?mix(vec3(.10,.20,.11),vec3(.16,.27,.15),v):k<2.5?(v>.965?vec3(.72,.64,.20):mix(mix(vec3(.17,.36,.10),vec3(.42,.56,.16),v),vec3(.30,.42,.10),step(.7,v)*.5)):k<3.5?mix(vec3(.24,.38,.12),vec3(.36,.48,.16),v):k<4.5?mix(vec3(.28,.33,.13),vec3(.40,.43,.18),v):k<5.5?mix(vec3(.08,.16,.11),vec3(.13,.22,.15),v):mix(vec3(.12,.27,.13),vec3(.22,.38,.15),v);
       vec3 base=mix(vec3(.25,.19,.13),leaf*(.75+.35*vY)*(.86+.3*ln),vPart);
-      vec3 N=normalize(vNw);float dif=max(dot(N,sunL),0.0),sky=dot(N,vUp)*.5+.5;
+      vec3 N=normalize(vNw);float dif=max(dot(N,sunL),0.0)*mix(.35,1.0,shadowAt(vW,shSun*7.0)),sky=dot(N,vUp)*.5+.5;
       base=mix(base,vec3(.86,.89,.94),vSn*vPart*smoothstep(.5,.85,dot(N,vUp)+ln*.35)*.8);
       float ao=mix(.55,1.0,smoothstep(.2,1.0,vY));
       vec3 col=base*(mix(vec3(.20,.19,.17),vec3(.40,.45,.54),sky)*ao+dif*vec3(1.0,.95,.85)*.9);
@@ -959,6 +977,34 @@ function treeTick(t){
   for(const m of trees)m.visible=true;treeMat.uniforms.grow.value=gr;treeMat.uniforms.time.value=t;
   treeMat.uniforms.cenL.value.copy(tCenter).multiplyScalar(gS);tMatS.uniforms.tCen.value.copy(tCenter).multiplyScalar(gS);
 }
+// ---------- Schatten-Pass: Terrain und Bäume aus Sonnensicht in eine Tiefentextur ----------
+const DEPTH_FS=`#include <packing>
+    void main(){gl_FragColor=packDepthToRGBA(gl_FragCoord.z);}`;
+const shRT=new THREE.WebGLRenderTarget(SH_N,SH_N,{minFilter:THREE.NearestFilter,magFilter:THREE.NearestFilter,depthBuffer:true});
+SHU.shMap.value=shRT.texture;
+const shCam=new THREE.OrthographicCamera(-1,1,1,-1,0,1);
+const tDepth=new THREE.ShaderMaterial({vertexShader:`void main(){gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.0);}`,fragmentShader:DEPTH_FS});
+const trDepth=new THREE.ShaderMaterial({uniforms:treeMat.uniforms,vertexShader:treeMat.vertexShader,fragmentShader:DEPTH_FS});
+const shC=new THREE.Vector3(),shTmp=new THREE.Color(),shSave=[];
+function shadowPass(){
+  const a=dist-1,str=!window.__noShadow&&terrainOn&&coarse&&view==='biome'?(1-smooth(SH_ALT*.6,SH_ALT,a))*fadeA:0;
+  SHU.shOn.value=str;if(str<=0)return;
+  // Mitte des sichtbaren Bodens: Bildmitte auf die Kugel projizieren
+  RAY.origin.copy(camera.position);RAY.direction.set(0,0,.5).unproject(camera).sub(camera.position).normalize();
+  SPH.radius=gS;if(!RAY.intersectSphere(SPH,shC))shC.set(0,0,gS);SPH.radius=1;
+  const R=Math.min(.4,a*1.9+.004),tx=2*R/SH_N;
+  shCam.left=shCam.bottom=-R;shCam.right=shCam.top=R;shCam.near=0;shCam.far=R*8;shCam.updateProjectionMatrix();
+  shCam.position.copy(shC).addScaledVector(SUN_W,R*4);shCam.up.set(0,0,1);shCam.lookAt(shC);shCam.updateMatrixWorld();
+  SHU.shMat.value.multiplyMatrices(shCam.projectionMatrix,shCam.matrixWorldInverse);
+  SHU.shTx.value=1/SH_N;SHU.shB.value=tx*1.5/(R*8)*2;SHU.shO.value=tx*1.5;
+  // Nur Werfer sichtbar, mit Tiefenmaterial
+  shSave.length=0;
+  scene.traverse(o=>{if(!(o.isMesh||o.isLine||o.isPoints||o.isSprite))return;shSave.push(o,o.visible,o.material);
+    if(!o.visible)return;if(o.material===tMatS)o.material=tDepth;else if(o.material===treeMat)o.material=trDepth;else o.visible=false});
+  renderer.getClearColor(shTmp);const ca=renderer.getClearAlpha();renderer.setClearColor(0xffffff,1);
+  renderer.setRenderTarget(shRT);renderer.clear();renderer.render(scene,shCam);renderer.setRenderTarget(null);renderer.setClearColor(shTmp,ca);
+  for(let i=0;i<shSave.length;i+=3){shSave[i].visible=shSave[i+1];shSave[i].material=shSave[i+2]}
+}
 // ---------- Steuerung: Arcball-Drehen, Pinch-/Rad-Zoom, Tippen = Auswahl ----------
 const ptrs=new Map();let lastPinch=0,moved=0,vel=new THREE.Vector3(),lastT=0,downT=0;
 const qTmp=new THREE.Quaternion();
@@ -1021,7 +1067,8 @@ sizesEl.addEventListener('click',e=>{const b=e.target.closest('button');if(!b)re
 document.getElementById('reroll').onclick=()=>{seed=(seed*48271+11)%2147483647;build(false)};
 const viewsEl=document.getElementById('views');
 viewsEl.addEventListener('click',e=>{const b=e.target.closest('button');if(!b)return;view=b.dataset.v;viewsEl.querySelectorAll('button').forEach(x=>x.setAttribute('aria-pressed',x===b));recolor();renderLegend();arrows.visible=!terrainOn&&view==='plates';terrainDirty=true;clearTerrain();if(terrainOn)buildTerrain();buildLabels()});
-const lblBtn=document.getElementById('lbl');lblBtn.onclick=()=>{showLabels=!showLabels;lblBtn.setAttribute('aria-pressed',showLabels)};
+const lblBtn=document.getElementById('lbl');const legEl=document.getElementById('legend');legEl.hidden=!showLabels;
+lblBtn.onclick=()=>{showLabels=!showLabels;lblBtn.setAttribute('aria-pressed',showLabels);legEl.hidden=!showLabels;applyFade()};
 const pentBtn=document.getElementById('pent');
 pentBtn.onclick=()=>{showPent=!showPent;pentBtn.setAttribute('aria-pressed',showPent);pentBtn.style.background=showPent?'#e0457b':'';recolor()};
 function resetView(){northUp();vel.set(0,0,0)}
@@ -1065,6 +1112,7 @@ function loop(){
   terrainTick();labelTick();grassTick(Math.min(.05,(performance.now()-lastF)/1000));treeTick(performance.now()/1000);
   const nr=Math.max(.0004,(dist-1)*.05);if(Math.abs(camera.near-nr)>1e-5){camera.near=nr;camera.updateProjectionMatrix()}
   tMatS.uniforms.camL.value.copy(camera.position);planet.worldToLocal(tMatS.uniforms.camL.value);tMatS.uniforms.time.value=performance.now()/1000;
+  fadeTick();shadowPass();
   renderer.render(scene,camera);requestAnimationFrame(loop);
   // Auflösung automatisch senken, wenn das Gerät nicht hinterherkommt (Ziel ~40 fps)
   const now=performance.now();ftAvg=ftAvg*.95+(now-lastF)*.05;lastF=now;
