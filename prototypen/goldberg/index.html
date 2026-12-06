@@ -57,6 +57,8 @@ body.clean .snd{display:none}
 .kbhint{position:fixed;left:50%;transform:translateX(-50%);bottom:max(14px,env(safe-area-inset-bottom));z-index:6;display:flex;align-items:center;gap:12px;padding:8px 8px 8px 16px;background:rgba(18,20,24,.86);color:#f4f1ea;border:1px solid rgba(255,255,255,.25);border-radius:16px;font:600 15px system-ui,sans-serif;max-width:calc(100% - 20px)}
 .kblbl{position:fixed;z-index:4;transform:translate(-50%,-100%);pointer-events:none;padding:4px 9px;background:rgba(18,20,24,.78);color:#f4f1ea;border:1px solid rgba(255,255,255,.3);border-radius:10px;font:600 13px/1.25 system-ui,sans-serif;white-space:nowrap;text-align:center}
 .kblbl small{display:block;font-weight:400;opacity:.85}
+.oinfo{position:fixed;z-index:5;transform:translate(-50%,calc(-100% - 14px));pointer-events:none;padding:7px 11px;background:rgba(18,20,24,.88);color:#f4f1ea;border:1px solid rgba(255,255,255,.4);border-radius:12px;font:600 14px/1.3 system-ui,sans-serif;text-align:center;max-width:280px;transition:opacity .4s}.oinfo.off{opacity:0}.oinfo small{display:block;font-weight:400;opacity:.85;margin-top:2px}
+.oinfo .tags{display:flex;flex-wrap:wrap;gap:5px;justify-content:center;margin-top:5px}.oinfo .tag{display:inline-flex;align-items:center;gap:4px;padding:2px 8px 2px 5px;border:1px solid rgba(255,255,255,.55);border-radius:20px;font-weight:600;font-size:12px}.oinfo .tag svg{width:16px;height:16px}
 @media(max-width:600px){.kb-cols{grid-template-columns:minmax(0,1fr)}.kb-list{flex-direction:row;flex-wrap:wrap;max-height:none}.kb-o{flex:1 1 auto}}
 body:not(.clean) .snd{top:auto;bottom:max(12px,env(safe-area-inset-bottom));right:50%;transform:translateX(50%)}
 @media(max-width:700px){.legend{display:none}h1{font-size:15px}}
@@ -86,6 +88,7 @@ body:not(.clean) .snd{top:auto;bottom:max(12px,env(safe-area-inset-bottom));righ
 </div>
 <div id="kbHint" class="kbhint" hidden><span id="kbHintT">Tippe auf das Ziel</span><button id="kbHintX" class="kb-b">✗ Abbrechen</button></div>
 <div id="kbLbl" class="kblbl" hidden></div>
+<div id="oinfo" class="oinfo off" hidden role="status" aria-live="polite"></div>
 <div id="evt" class="evt" hidden role="status" aria-live="polite"></div>
 <div id="disc" class="disc" hidden role="status" aria-live="polite"><span id="discIc"></span><span id="discT"></span><button class="go" id="discGo">Gehe zu</button><button id="discX" aria-label="Schließen">✕ Schließen</button></div>
 <div id="seedLbl" class="seedlbl" aria-live="polite"></div>
@@ -1943,7 +1946,7 @@ function orderTap(x,y){if(!settlers||!settlers.G.visible)return false;const S=se
     kbClose();return true}
   let best=null,bd=46;for(const o of kbAd()){const [sx,sy,z]=scr(o,.0005);if(z>1)continue;const v=Math.hypot(sx-x,sy-y);if(v<bd){bd=v;best=o}}
   if(best){KB.sel=best;kbOpen(best);return true}
-  if(KB.open||KB.sel){KB.sel=null;kbClose();return true}return false}
+  if(KB.open||KB.sel){KB.sel=null;kbClose();return true}return objInfo(x,y)}
 // Anzeige: Ring unter dem gewählten Siedler, Namensschild mit Tätigkeit (Text), Zielfahne
 let kbRing=null,kbFlag=null,kbLT=0;
 function orderUiTick(t){if(!settlers)return;const S=settlers;
@@ -1954,6 +1957,32 @@ function orderUiTick(t){if(!settlers)return;const S=settlers;
   const L=$('kbLbl');if(o&&S.G.visible){const [x,y,z]=scr(o,.0013);if(z<1){L.hidden=false;L.style.left=x+'px';L.style.top=y+'px';if(t-kbLT>.25){kbLT=t;L.innerHTML=`${o.name} · ${o.sex==='w'?'Frau':'Mann'}<small>${kbDoing(o)} · ${hunTxt(o)}</small>`}}else L.hidden=true}else L.hidden=true;
   if(KB.open&&t-(KB.rT||0)>1){KB.rT=t;for(const b of $('kbWer').querySelectorAll('.kb-o')){const q=S.list.find(o=>o.name===b.dataset.v),sm=b.querySelector('small');if(q&&sm)sm.textContent=(q.sex==='w'?'Frau':'Mann')+' · '+kbDoing(q)+' · '+hunTxt(q)}
     const n=kbNight();if(n!==KB.nightShown){KB.nightShown=n;kbRender()}}}
+// ---------- Antippen von Dingen: Name kurz anzeigen, dazu Nutzungs-Etiketten (Symbol + Text) ----------
+IC.wasser='<svg width="22" height="22" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3c3 4.5 6 8 6 11a6 6 0 0 1-12 0c0-3 3-6.5 6-11z" fill="none" stroke="currentColor" stroke-width="2"/></svg>';
+IC.frage='<svg width="22" height="22" viewBox="0 0 24 24" aria-hidden="true"><path d="M8.5 9a3.5 3.5 0 1 1 5 3.2c-1 .5-1.5 1.2-1.5 2.3V16" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"/><circle cx="12" cy="20" r="1.4" fill="currentColor"/></svg>';
+IC.gift='<svg width="22" height="22" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="10" r="7" fill="none" stroke="currentColor" stroke-width="2"/><circle cx="9.3" cy="9.5" r="1.6" fill="currentColor"/><circle cx="14.7" cy="9.5" r="1.6" fill="currentColor"/><path d="M9 21l6-4M15 21l-6-4" stroke="currentColor" stroke-width="2"/></svg>';
+IC.feuer='<svg width="22" height="22" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 2c1 4 5 6 5 11a5 5 0 0 1-10 0c0-2.5 1.5-4 2.5-5 .3 2 1.2 3 2.5 3-1-3 0-6 0-9z" fill="none" stroke="currentColor" stroke-width="2"/></svg>';
+IC.vorrat='<svg width="22" height="22" viewBox="0 0 24 24" aria-hidden="true"><path d="M3 20h18M5 20c0-4 3-7 7-7s7 3 7 7" fill="none" stroke="currentColor" stroke-width="2"/><circle cx="9" cy="11" r="2.3" fill="none" stroke="currentColor" stroke-width="1.8"/><circle cx="14.5" cy="10" r="2.3" fill="none" stroke="currentColor" stroke-width="1.8"/></svg>';
+const TAG={nahrung:['beere','Nahrung'],brennholz:['holz','Brennholz'],wasser:['wasser','Wasser'],giftig:['gift','Giftig'],unbekannt:['frage','Unbekannt'],rohstoff:['geo','Rohstoff'],wild:['tier','Wild'],feuer:['feuer','Feuer'],vorrat:['vorrat','Vorrat']};
+function objFind(d){const S=settlers,C=[],add=(p,r,f)=>{const v=p.distanceTo(d);if(v<r)C.push([v,f])};
+  add(S.fire,.0005,()=>['Lagerfeuer',['feuer'],S.fl>.03?'brennt, Glut für etwa '+Math.round(S.fuel)+' Stunden':'aus']);
+  add(S.pile,.0005,()=>['Holzstapel',['brennholz','vorrat'],Math.floor(S.wood)+' Scheite']);
+  if(S.foodSpot)add(S.foodSpot,.0006,()=>['Vorrat am Feuer',['nahrung','vorrat'],FOODK.map(k=>FOOD[k].t+' '+S.food[k]).join(', ')]);
+  for(const q of S.srcs||[])add(q.pos,q.typ==='obst'?.0007:.0005,()=>{const kn=S.known[q.typ],lft=q.n>0?q.n+' übrig, wächst nach':'leer, wächst nach';
+    if(q.gift)return kn?[q.typ==='pilze'?'Giftpilze':'Giftbeeren',['giftig'],lft]:[q.typ==='pilze'?'Pilze mit Punkten':'Busch mit großen Beeren',['unbekannt'],'noch nie probiert · '+lft];
+    return [{beeren:'Beerenbusch',obst:'Obstbaum',pilze:'Speisepilze',wurzeln:'Wurzelpflanze'}[q.typ],['nahrung'],lft]});
+  for(const q of S.dead)add(q.tree.d,.0006,()=>['Baum mit Totholz',['brennholz'],q.n+' Äste am Boden']);
+  for(const tr of startProps.trees)add(tr.d,tr.k===7?.0004:.0005,()=>tr.k===7?['Busch',[],'']:[tr.k===1?'Nadelbaum':'Laubbaum',[],'Holz zum Bauen (später)']);
+  for(const r of startProps.obst)if(r.r>.0003&&!startProps.trees.some(tr=>tr.d===r.d))add(r.d,r.r+.0002,()=>[r.r>.0008?'Riesiger Felsbrocken':'Felsbrocken',['rohstoff'],'Stein für Werkzeuge (später)']);
+  if(fauna)for(const a of fauna.list)if(a.d)add(a.d,.0006,()=>[{deer:'Hirsch',rabbit:'Kaninchen'}[a.type]||'Tier',['wild'],'Jagd kommt später']);
+  if(!C.length){const sm=sample(faceOf(d,S.ff),d);if(d.distanceTo(startFx.pond)<startFx.pr*1.4)C.push([1,()=>['Tümpel',['wasser'],'Trinkwasser, Enten']]);else if(sm.ft>.05)C.push([1,()=>['Bach',['wasser'],'Trinkwasser']])}
+  C.sort((a,b)=>a[0]-b[0]);return C.length?C[0][1]():null}
+function objInfo(x,y){if(!settlers||!settlers.G.visible||!settlers.srcs)return false;const d=tapDir(x,y);if(!d)return false;const r=objFind(d);if(!r)return false;
+  const e=$('oinfo'),[name,tags,sub]=r;e.innerHTML='';const b=document.createElement('b');b.textContent=name;e.append(b);
+  if(sub){const sm=document.createElement('small');sm.textContent=sub;e.append(sm)}
+  if(tags.length){const w=document.createElement('div');w.className='tags';for(const k of tags){const [ic,t]=TAG[k],sp=document.createElement('span');sp.className='tag';sp.innerHTML=IC[ic]||'';sp.append(t);w.append(sp)}e.append(w)}
+  e.style.left=x+'px';e.style.top=y+'px';e.hidden=false;e.classList.remove('off');clearTimeout(objInfo.t);objInfo.t=setTimeout(()=>{e.classList.add('off');setTimeout(()=>e.hidden=true,450)},3500);
+  if(AU.ctx)SFX.crackle(.2,0,AU.ctx.currentTime);return true}
 // ---------- Entdeckungen beim Erkunden: neues Terrain, neue Nahrungsquelle, unbekanntes Tier, auffällige Geländeform ----------
 IC.terrain='<svg width="22" height="22" viewBox="0 0 24 24" aria-hidden="true"><path d="M2 20l7-12 4 6 3-4 6 10z" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round"/></svg>';
 IC.tier='<svg width="22" height="22" viewBox="0 0 24 24" aria-hidden="true"><g fill="currentColor"><ellipse cx="12" cy="16" rx="4.5" ry="3.8"/><circle cx="6" cy="10" r="2"/><circle cx="10" cy="6.5" r="2"/><circle cx="14" cy="6.5" r="2"/><circle cx="18" cy="10" r="2"/></g></svg>';
