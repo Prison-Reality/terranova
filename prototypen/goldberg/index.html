@@ -997,11 +997,14 @@ const cloudMat=new THREE.ShaderMaterial({transparent:true,depthWrite:false,
   fragmentShader:`uniform vec3 sunL;uniform float time,alt;varying float vC;varying vec3 vP,vWn,vV;
     ${NOISE_GLSL}
     vec3 rotY(vec3 p,float a){float c=cos(a),s=sin(a);return vec3(c*p.x+s*p.z,p.y,-s*p.x+c*p.z);}
-    float cl(vec3 p,float t){float la=abs(p.y);
-      // Zonalwind: Passat (Ost) in den Tropen, Westwind in mittleren Breiten, polarer Ostwind
-      float u=la<.5?-.6:la<.9?1.0:-.4;u=mix(-.6,1.0,smoothstep(.42,.58,la));u=mix(u,-.4,smoothstep(.86,.94,la));
-      vec3 q=rotY(p,u*t*.004);q+=vec3(fbm3(q*3.0),fbm3(q*3.0+5.2),fbm3(q*3.0+9.7))*.12;
+    float smpC(vec3 p,float a){vec3 q=rotY(p,a);q+=vec3(fbm3(q*3.0),fbm3(q*3.0+5.2),fbm3(q*3.0+9.7))*.12;
       return fbm3(q*5.0)*.55+fbm3(q*16.0)*.3+vnoise(q*55.0)*.1+vnoise(q*140.0)*.05;}
+    // Zonalwind: Passat (Ost) in den Tropen, Westwind in mittleren Breiten, polarer Ostwind.
+    // Jede Zone dreht das Muster als Ganzes; an den Zonengrenzen werden die Muster überblendet statt geschert (keine Ringe)
+    float cl(vec3 p,float t){float la=abs(p.y),k=t*.004;
+      float wm=smoothstep(.38,.55,la)*(1.0-smoothstep(.82,.95,la)),wp=smoothstep(.82,.95,la),wt=1.0-wm-wp;float n=0.0;
+      if(wt>.001)n+=wt*smpC(p,-.6*k);if(wm>.001)n+=wm*smpC(p+vec3(1.3,0.0,2.1),1.0*k);if(wp>.001)n+=wp*smpC(p+vec3(2.7,0.0,.4),-.25*k);
+      return n;}
     void main(){float P=120.0,t0=mod(time,P),w=abs(t0/P*2.0-1.0); // zwei Phasen überblenden, damit die Scherung nicht endlos streift
       float n=mix(cl(vP,t0),cl(vP+vec3(3.1,0.0,1.7),mod(time+P*.5,P)),w);
       float th=mix(.55,-.45,vC);float a=smoothstep(th,th+.3,n)*.93;
