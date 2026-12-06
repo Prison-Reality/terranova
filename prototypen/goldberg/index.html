@@ -462,6 +462,16 @@ const tMatS=new THREE.ShaderMaterial({
         vec3 Nw=up,dpx=dFdx(vP),dpy=dFdy(vP),R1=cross(dpy,up),R2=cross(up,dpx);float det=dot(dpx,R1);
         if(abs(det)>0.0)Nw=normalize(abs(det)*up-sign(det)*(dFdx(wh)*R1+dFdy(wh)*R2));
         vec3 bed=mix(vec3(.72,.67,.50),vec3(.45,.47,.36),smoothstep(-.2,.5,m2))*(.85+.2*m3);
+        // Korallenriff: Riffkrone parallel zur Küste (Tiefenlinie), dahinter flache Lagune mit Korallenstöcken, Durchlässe, Brandung außen
+        float rfw=smoothstep(.08,.35,vX.w),foamR=0.0,lagM=0.0;
+        if(rfw>0.0){float dO=depth,D0=170.0+fbm3(vP*700.0)*80.0,pass=smoothstep(-.45,-.3,fbm3(vP*300.0+7.0));
+          float crest=(1.0-smoothstep(10.0,28.0,abs(dO-D0)))*pass;lagM=(1.0-smoothstep(D0-15.0,D0,dO))*pass;
+          float eff=mix(dO,1.5+dO*.05,lagM);eff=mix(eff,1.6+abs(dO-D0)*.08,crest);
+          vec2 ch=vor2(vP*6000.0);float aaH=1.0-smoothstep(.2,.45,fp*6000.0);float head=lagM*step(.8,ch.y)*(1.0-smoothstep(.2,.36,ch.x))*aaH;eff=mix(eff,.7,head*.7);
+          vec3 coral=mix(mix(vec3(.55,.44,.33),vec3(.60,.40,.42),smoothstep(-.2,.3,fbm3(vP*4000.0))),vec3(.38,.42,.30),smoothstep(.2,.6,vnoise(vP*9000.0)))*(.8+.3*vnoise(vP*20000.0));
+          bed=mix(bed,vec3(.86,.81,.65)*(.9+.15*m3),lagM*rfw);bed=mix(bed,coral,max(crest,head)*rfw);
+          depth=mix(dO,eff,rfw);
+          foamR=crest*smoothstep(D0-4.0,D0+12.0,dO)*smoothstep(-.1,.5,fbm3(vP*2500.0+vec3(time*.3,0.0,0.0))+.3*sin(time*1.4+dO*.1))*rfw;}
         vec3 tr=exp(-depth*vec3(.06,.018,.011));
         vec3 deep=mix(vec3(.04,.16,.30),vec3(.03,.10,.20),smoothstep(30.0,2500.0,depth));
         float cold=smoothstep(2.0,-6.0,vT);deep=mix(deep,vec3(.10,.16,.20),cold*.6);
@@ -473,8 +483,8 @@ const tMatS=new THREE.ShaderMaterial({
         // Brandung: Schaumlinie am Ufer + Wellenbänder, die mit der Tiefe auflaufen
         float fn=fbm3(vP*3000.0+vec3(0.0,tt*.1,0.0));
         float aaB=1.0-smoothstep(.25,.6,fwE*.9/6.2832);
-        float band=smoothstep(.55,.95,sin(depth*.5+tt*1.6+fn*4.0))*(1.0-smoothstep(3.0,16.0,depth))*aaB;
-        float foam=max(1.0-smoothstep(.0,1.2+1.0*fn,depth),band*smoothstep(-.3,.3,fn+.1))*(.5+.5*wn)*(1.0-maw);
+        float band=smoothstep(.55,.95,sin(depth*.5+tt*1.6+fn*4.0))*(1.0-smoothstep(3.0,16.0,depth))*aaB*(1.0-lagM*rfw);
+        float foam=max(1.0-smoothstep(.0,1.2+1.0*fn,depth),band*smoothstep(-.3,.3,fn+.1))*(.5+.5*wn)*(1.0-maw);foam=max(foam*(1.0-lagM*rfw*.8),foamR*.9);
         wc=mix(wc,vec3(.93,.95,.96)*(.75+.25*max(dot(up,sunL),0.0)),foam*.85);
         // Meereis: Schollen mit Rinnen dazwischen, Bedeckung nach Gletscher-Anteil
         float si=smoothstep(.15,.6,vFt.w);
@@ -523,18 +533,18 @@ function duneProfile(ph){const s=ph/(2*Math.PI)-Math.floor(ph/(2*Math.PI));const
 function dune(d){const warp=nD(d,3,140)*9+nD(d,2,600)*2.2;
   const a=duneProfile(d.dot(DUNE_W)*DUNE_K+warp),b=duneProfile(d.dot(DUNE_W2)*DUNE_K*.7+warp*1.3);
   const mask=Math.min(1,Math.max(0,nD(d,2,45)*1.6+.75));return DUNE_M*(a*.75+b*.25*(1-mask*.5))*mask-DUNE_M*.3}
-const S={e:0,t:0,r:0,g:0,b:0,v:0,gw:0,sw:0,dw:0,mw:0,tw:0,fw:0,rn:0,tg:0,sv:0,gl:0,sm:0,pf:0,ma:0};
+const S={e:0,t:0,r:0,g:0,b:0,v:0,gw:0,sw:0,dw:0,mw:0,tw:0,fw:0,rn:0,tg:0,sv:0,gl:0,sm:0,pf:0,ma:0,rf:0};
 function sample(fid,d){
-  let ws=0,e=0,t=0,r=0,g=0,b=0,gw=0,sw=0,dw=0,mw=0,rw=0,tw=0,fw=0,rn=0,tg=0,sv=0,gl=0,sm=0,ma=0;
+  let ws=0,e=0,t=0,r=0,g=0,b=0,gw=0,sw=0,dw=0,mw=0,rw=0,tw=0,fw=0,rn=0,tg=0,sv=0,gl=0,sm=0,ma=0,rf=0;
   for(const j of cand[fid]){const c=faces[j].center,dx=d.x-c.x,dy=d.y-c.y,dz=d.z-c.z,w=W(Math.sqrt(dx*dx+dy*dy+dz*dz)/kR);
-    if(w<=0)continue;ws+=w;const f=faces[j];if(f.biome==='grass')gw+=w;else if(f.biome==='steppe')sw+=w;else if(f.biome==='desert')dw+=w;else if(f.biome==='tundra')tw+=w;else if(f.biome==='forest')fw+=w;else if(f.biome==='rain'){fw+=w;rn+=w}else if(f.biome==='taiga'){fw+=w;tg+=w}else if(f.biome==='savanna'){sw+=w;sv+=w}else if(f.biome==='swamp')sm+=w;else if(f.biome==='mangrove')ma+=w;if(f.biome==='mount'||f.biome==='volcanic'){mw+=w;rw+=w}else if(f.biome==='plateau'){mw+=w;rw+=w*.35}else if(f.biome==='glacier'&&!f.water)rw+=w*.6;if(f.biome==='glacier')gl+=w;e+=w*f.elev;t+=w*f.temp;r+=w*fc[j][0];g+=w*fc[j][1];b+=w*fc[j][2]}
+    if(w<=0)continue;ws+=w;const f=faces[j];if(f.biome==='grass')gw+=w;else if(f.biome==='steppe')sw+=w;else if(f.biome==='desert')dw+=w;else if(f.biome==='tundra')tw+=w;else if(f.biome==='forest')fw+=w;else if(f.biome==='rain'){fw+=w;rn+=w}else if(f.biome==='taiga'){fw+=w;tg+=w}else if(f.biome==='savanna'){sw+=w;sv+=w}else if(f.biome==='swamp')sm+=w;else if(f.biome==='mangrove')ma+=w;else if(f.biome==='reef')rf+=w;if(f.biome==='mount'||f.biome==='volcanic'){mw+=w;rw+=w}else if(f.biome==='plateau'){mw+=w;rw+=w*.35}else if(f.biome==='glacier'&&!f.water)rw+=w*.6;if(f.biome==='glacier')gl+=w;e+=w*f.elev;t+=w*f.temp;r+=w*fc[j][0];g+=w*fc[j][1];b+=w*fc[j][2]}
   if(!(ws>0)){ws=1e-9}
   e/=ws;t/=ws;
   sm/=ws;
   const amp=(140+.28*Math.abs(e))*(1-.75*sm); // Relief: Gebirge rauer als Ebenen, Sumpf flach
   const det=nD(d,7,60)*2+(nD(d,3,9)*1.2);
   e+=amp*det;
-  S.sm=sm;S.ma=ma/ws;S.pf=sm>0?nD(d,3,800)+nD(d,2,1900)*.45:0;
+  S.sm=sm;S.ma=ma/ws;S.rf=rf/ws;S.pf=sm>0?nD(d,3,800)+nD(d,2,1900)*.45:0;
   dw/=ws;if(dw>.02)e+=dw*dune(d);
   mw/=ws;rw/=ws;if(rw>.02)e+=rw*ridged(d);
   S.tw=tw/ws;S.sv=sv/ws;S.gl=gl/ws;S.fw=fw/ws;S.rn=fw>0?rn/fw:0;S.tg=fw>0?tg/fw:0;S.gw=gw/ws;S.sw=sw/ws;S.dw=dw;S.mw=mw;S.e=e;S.v=nD(d,4,260);S.t=t-(e>0?amp*det*.0065:0);S.r=r/ws;S.g=g/ws;S.b=b/ws;return S;
@@ -564,7 +574,7 @@ function tileData(fid,n){
   const vert=(x,y,z,E)=>{const key=Math.round(x*1e6)+','+Math.round(y*1e6)+','+Math.round(z*1e6);let i=map.get(key);if(i!==undefined)return i;
     q.set(x,y,z);d.copy(q).normalize();const s=E?edgeSample(E.A,E.B,E.u,E.res,E.owner):sample(fid,d),m=scaleOf(Math.max(0,s.e));vColor(s,cc);
     i=pos.length/3;pos.push(x*m,y*m,z*m);col.push(cc.r,cc.g,cc.b);
-    const kb=Math.min(1,Math.max(0,(s.e-25)/50))*(s.t>-6?1:0)*(s.e<3200?1:0);bio.push(s.gw*kb,s.sw*kb,s.dw*Math.min(1,Math.max(0,(s.e-5)/30)),s.mw*Math.min(1,Math.max(0,(s.e-20)/60)));clim.push(s.t,s.tw*Math.min(1,Math.max(0,(s.e-2)/12))*(s.e<3200?1:0),s.e,s.fw*Math.min(1,Math.max(0,(s.e-6)/20)));fty.push(s.tg,s.rn,s.sv*Math.min(1,Math.max(0,(s.e-25)/50)),s.gl);ex.push(s.sm*Math.min(1,Math.max(0,(s.e-2)/10)),s.pf,s.ma,0);map.set(key,i);return i};
+    const kb=Math.min(1,Math.max(0,(s.e-25)/50))*(s.t>-6?1:0)*(s.e<3200?1:0);bio.push(s.gw*kb,s.sw*kb,s.dw*Math.min(1,Math.max(0,(s.e-5)/30)),s.mw*Math.min(1,Math.max(0,(s.e-20)/60)));clim.push(s.t,s.tw*Math.min(1,Math.max(0,(s.e-2)/12))*(s.e<3200?1:0),s.e,s.fw*Math.min(1,Math.max(0,(s.e-6)/20)));fty.push(s.tg,s.rn,s.sv*Math.min(1,Math.max(0,(s.e-25)/50)),s.gl);ex.push(s.sm*Math.min(1,Math.max(0,(s.e-2)/10)),s.pf,s.ma,s.rf);map.set(key,i);return i};
   for(let t=0;t<k;t++){const A=f.corners[t],B=f.corners[(t+1)%k],g=[],nb=edgeNb[fid][t],res=Math.min(n,levelOf(nb)),owner=Math.min(fid,nb);
     // Richtung der Kante kanonisch (kleinere Facetten-ID zuerst), damit beide Seiten identisch rechnen
     const flip=owner!==fid,EA=flip?B:A,EB=flip?A:B;
