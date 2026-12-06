@@ -33,6 +33,7 @@ function wbEntries(){const S=settlers,E=[],add=(g,t,s)=>E.push([g,t,s]),wk=S.wk|
   // Tiere
   const TN={deer:['Hirsche ziehen in Herden und fliehen vor uns',1],rabbit:['Kaninchen sind flink und schlagen Haken',1],duck:['Enten leben auf dem Tümpel',2],bird:['Vögel fliegen im Schwarm und landen auf der Wiese',1],wolf:['Wölfe schleichen nachts ums Lager',1]};
   for(const k in TN)if(has('t:'+k))add('leben',TN[k][0],TN[k][1]);
+  if(wk.has('wolf_angriff'))add('leben','Ohne Feuer greifen Wölfe an und rauben Vorrat',2);
   if(wk.has('feuer_aus'))add('stoffe','Ohne Nachlegen geht das Feuer aus, dann kommen die Wölfe näher',2);
   if(wk.has('m:stein'))add('stoffe','Am Bachufer liegen brauchbare Kiesel',2);if(wk.has('m:fasern'))add('stoffe','Schilf am Wasser gibt zähe Fasern',2);
   // Handwerk: gefundene Kombinationen; dreimal gemacht = gesichert
