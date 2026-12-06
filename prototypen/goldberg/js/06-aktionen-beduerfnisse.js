@@ -86,22 +86,24 @@ function foodDay(S){if(!S.srcs)return;for(const q of S.srcs){if(q.n<q.max&&S.rnd
 // Essen: die reichlichste Sorte zuerst; satt macht je nach Sorte unterschiedlich
 const SHELF={beeren:2,obst:4,pilze:1,wurzeln:6,brei:1}; // Tage, bis es verdirbt
 function eatOne(o,S){let k=null,best=-1;for(const c of FOODK){const a=S.store[c];if(!a.length)continue;const fresh=a.some(x=>S.day-x.d<=SHELF[c]);const v=a.length+(fresh?100:0);if(v>best){best=v;k=c}}if(!k)return false;
-  const a=S.store[k];let i=a.findIndex(x=>S.day-x.d<=SHELF[k]);if(i<0)i=0;const it=a.splice(i,1)[0];S.food[k]=a.length;o.hun=Math.max(0,o.hun-FOOD[k].satt);o.eatA=.9;o.ate=k;auSfx('munch',o.d);foodStore(S);
+  const a=S.store[k];let i=a.findIndex(x=>S.day-x.d<=SHELF[k]);if(i<0)i=0;const it=a.splice(i,1)[0];S.food[k]=a.length;o.hun=Math.max(0,o.hun-FOOD[k].satt);o.eatA=.9;o.ate=k;learn('iss:'+k);auSfx('munch',o.d);foodStore(S);
   if(it.g){o.gift=Math.min(100,(o.gift||0)+(k==='pilze'?60:40));if(!S.known[k]){S.known[k]=true;a.splice(0,a.length,...a.filter(x=>!x.g));S.food[k]=a.length;foodStore(S);evt(o.name+' hat giftige '+FOOD[k].t+' gegessen und ist krank. Die Gruppe kennt sie jetzt und lässt sie stehen','kreuz')}else evt(o.name+' hat giftige '+FOOD[k].t+' erwischt','kreuz');auSfx('ouch',o.d)}
-  else if(S.day-it.d>SHELF[k]&&Math.random()<.45){o.gift=Math.min(100,(o.gift||0)+30);evt(o.name+' hat Verdorbenes gegessen und hat Bauchweh','kreuz')}
+  else if(S.day-it.d>SHELF[k]&&Math.random()<.45){o.gift=Math.min(100,(o.gift||0)+30);evt(o.name+' hat Verdorbenes gegessen und hat Bauchweh','kreuz');learn('verdorben')}
   return true}
 // Gesundheit: Wunden (Kratzer, Stürze) heilen, können sich entzünden; Gift baut sich ab. krank = Summe (0..100)
-function hurt(o,v,why){(o.wounds=o.wounds||[]).push({v,inf:false,day:settlers.day});auSfx('ouch',o.d);if(why==='sturz'){evt(o.name+' ist gestürzt und hat sich verletzt','kreuz');if(o.job)jobEnd(o);o.st='nap';o.tm=4}}
+function hurt(o,v,why){(o.wounds=o.wounds||[]).push({v,inf:false,day:settlers.day});auSfx('ouch',o.d);learn(why==='sturz'?'sturz':'wunde');if(why==='sturz'){evt(o.name+' ist gestürzt und hat sich verletzt','kreuz');if(o.job)jobEnd(o);o.st='nap';o.tm=4}}
 function healthTick(o,S,g){const rest=o.st==='nap'||o.st==='sleep'||o.st==='sit';let k=0;
-  if(o.wounds){for(const w of o.wounds){w.v+=(w.inf?18:-30*(rest?2:1))/DAY*g;k+=w.v*(w.inf?2:1)}o.wounds=o.wounds.filter(w=>w.v>0)}
+  if(o.wounds){for(const w of o.wounds){w.v+=(w.inf?18:-30*(rest?2:1))/DAY*g;k+=w.v*(w.inf?2:1)}const n0=o.wounds.length;o.wounds=o.wounds.filter(w=>w.v>0);if(o.wounds.length<n0)learn('heilt')}
   if(o.gift){o.gift=Math.max(0,o.gift-60/DAY*g*(rest?1.5:1));k+=o.gift}o.krank=cl(k)}
-function healthDay(S){for(const o of S.list)for(const w of o.wounds||[]){if(!w.inf&&S.day-w.day>=1&&Math.random()<.3){w.inf=true;evt('Die Wunde von '+o.name+' hat sich entzündet','kreuz')}else if(w.inf&&Math.random()<.3)w.inf=false}
+function healthDay(S){for(const o of S.list)for(const w of o.wounds||[]){if(!w.inf&&S.day-w.day>=1&&Math.random()<.3){w.inf=true;learn('entzuendet');evt('Die Wunde von '+o.name+' hat sich entzündet','kreuz')}else if(w.inf&&Math.random()<.3)w.inf=false}
   for(const k of FOODK){const a=S.store[k],n=a.length;S.store[k]=a.filter(x=>S.day-x.d<=SHELF[k]+1);S.food[k]=S.store[k].length;if(n>S.food[k])foodStore(S)}} // Vergammeltes wird weggeworfen
 function fliesTick(S,t){const bad=FOODK.some(k=>S.store[k].some(x=>S.day-x.d>SHELF[k]));S.buzz.forEach((m,i)=>{m.visible=bad;if(bad){const a=t*(3+i*.7)+i*2.1;m.position.set(Math.cos(a)*(.3+.1*i%3),.35+.15*Math.sin(t*5+i),Math.sin(a*1.3)*.3)}})}
-function toolHand(o,S){if(o.schmuck&&(!o.smM||o.smM.parent!==o.limbs.torso)){o.smM=new THREE.Mesh(partsGeo([[.07,.07,.07,-.1,.52,.13,'#f0e8d8'],[.07,.07,.07,0,.5,.15,'#f0e8d8'],[.07,.07,.07,.1,.52,.13,'#f0e8d8']]),animMat);o.smM.frustumCulled=false;o.limbs.torso.add(o.smM)}
-  const j=o.job,ar=j&&j.ph==='arbeiten'?j.a.id:null,kind=ar==='wurzeln'&&invN('grabstock')>0?'g':(ar==='feuerholz'||ar==='kombinieren')&&invN('faustkeil')>0?'k':o===S.guard&&invN('speer')>0&&o.st==='sit'?'s':null;
+function toolHand(o,S){if(o.schmuck&&(!o.smM||o.smM.parent!==o.limbs.torso)){o.smM=new THREE.Mesh(shapeGeo(shapeAt('schmuck',0,.5,.13).map(p=>(p[8]=(p[8]||0)+.25,p))),animMat);o.smM.frustumCulled=false;o.limbs.torso.add(o.smM)}
+  // Werkzeug in der rechten Hand: dieselbe Form wie in der Ablage
+  const j=o.job,ar=j&&j.ph==='arbeiten'?j.a.id:null,kind=ar==='wurzeln'&&invN('grabstock')>0?'grabstock':(ar==='feuerholz'||ar==='kombinieren')&&invN('faustkeil')>0?'faustkeil':o===S.guard&&invN('speer')>0&&o.st==='sit'?'speer':j&&j.a.id==='wasser'?(j.load>0?'wasser':'beutel'):null;
   if(!kind){if(o.thM)o.thM.visible=false;return}const wr=o.limbs.armR[2];if(!o.thM||o.thM.parent!==wr||o.thK!==kind){if(o.thM&&o.thM.parent)o.thM.parent.remove(o.thM);
-    o.thM=new THREE.Mesh(partsGeo(kind==='g'?[[.05,1.0,.05,0,-.2,.05,'#7a5a36']]:kind==='s'?[[.05,1.9,.05,0,.3,.05,'#8a6a40'],[.08,.2,.06,0,1.25,.05,'#77746c']]:[[.12,.18,.08,0,-.12,.05,'#6e6a62']]),animMat);o.thM.frustumCulled=false;wr.add(o.thM);o.thK=kind}o.thM.visible=true}
+    const off={faustkeil:[0,-.2,.05],grabstock:[0,-.2,.05],speer:[0,.3,.05],beutel:[0,-.34,0],wasser:[0,-.36,0]}[kind];
+    o.thM=new THREE.Mesh(shapeGeo(shapeAt(kind,...off).map(p=>(kind==='beutel'||kind==='wasser'?(p[5]-=.13,p):p))),animMat);o.thM.frustumCulled=false;wr.add(o.thM);o.thK=kind}o.thM.visible=true}
 // Zeichen über dem Kopf bei starkem Hunger: leere Schale mit hellem Rand, pulsiert (Form, nicht Farbe)
 const HM_MAT=new THREE.MeshBasicMaterial({vertexColors:true,depthTest:false,transparent:true});
 const NEED_GEO={},W_='#f4f1ea',D_='#2a2018',NEED_SYM={ // Form je Bedürfnis: Schale, Tropfen, Schlafblasen, Eiskreuz, Ausrufezeichen, zwei Köpfe (einer fehlt)
@@ -144,6 +146,7 @@ function jobTick(o,dt,S,t){const j=o.job,A=j.a;
   if(j.ph==='suchen'){const r=A.ziel(o,S,t);if(!r){jobEnd(o);o.tm=4;if(o.order&&(o.order.tut===A.id||o.order.tut==='nahrung'&&A.food||o.order.tut==='rohstoff'&&A.mat)){if(A.food)evt(o.name+' findet keine '+A.objekt+' mehr im erkundeten Gebiet','beere');o.order=null}return}j.res=r;r.resv=o;o.tgt=r.stand;o.stuck=0;j.ph='gehen';j.arrived=false}
   else if(j.ph==='gehen'){if(j.arrived){j.arrived=false;j.ph='arbeiten';j.tk=A.takt*(A.tmul?A.tmul(o,j):1);j.tm=j.tk;j.half=false}}
   else if(j.ph==='arbeiten'){turnTo(o,j.res.pos,Math.min(1,dt*4));j.tm-=dt;const u=1-j.tm/(j.tk||A.takt);
+    if(A.ton.lauf){j.mt=(j.mt||0)-dt;if(j.mt<=0){j.mt=.6+Math.random()*.5;auSfx(A.ton.lauf,o.d)}} /* laufendes Geräusch während der Arbeit */
     if(!j.half&&u>.5){j.half=true;const gf=!!j.res.gift;if(A.nimm(j.res)){j.load++;j.n++;(j.items=j.items||[]).push(gf);auSfx(A.ton.takt(j.n),o.d);if((A.id==='feuerholz'||A.id==='beeren'||A.id==='obst')&&Math.random()<.012)hurt(o,12,'kratzer')}}
     if(j.tm<=0){if(A.direkt&&j.load>0){A.wirkung(j,S,o);j.load=0;jobEnd(o);return}if(j.load>=A.kap||!A.hat(j.res)){jobRelease(j);if(j.load>0){j.ph='tragen';o.tgt=A.lager?A.lager(S):S.pile;o.stuck=0;j.arrived=false}else j.ph='suchen'}else{j.tm=j.tk||A.takt;j.half=false}}}
   else if(j.ph==='tragen'){if(j.arrived){j.arrived=false;j.ph='abliefern';j.tm=.9;j.half=false;turnTo(o,A.ablage?A.ablage(S):A.lager?S.fire:S.pile,1)}}

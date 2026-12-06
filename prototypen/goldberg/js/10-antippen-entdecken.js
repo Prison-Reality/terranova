@@ -4,7 +4,13 @@ IC.frage='<svg width="22" height="22" viewBox="0 0 24 24" aria-hidden="true"><pa
 IC.gift='<svg width="22" height="22" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="10" r="7" fill="none" stroke="currentColor" stroke-width="2"/><circle cx="9.3" cy="9.5" r="1.6" fill="currentColor"/><circle cx="14.7" cy="9.5" r="1.6" fill="currentColor"/><path d="M9 21l6-4M15 21l-6-4" stroke="currentColor" stroke-width="2"/></svg>';
 IC.feuer='<svg width="22" height="22" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 2c1 4 5 6 5 11a5 5 0 0 1-10 0c0-2.5 1.5-4 2.5-5 .3 2 1.2 3 2.5 3-1-3 0-6 0-9z" fill="none" stroke="currentColor" stroke-width="2"/></svg>';
 IC.vorrat='<svg width="22" height="22" viewBox="0 0 24 24" aria-hidden="true"><path d="M3 20h18M5 20c0-4 3-7 7-7s7 3 7 7" fill="none" stroke="currentColor" stroke-width="2"/><circle cx="9" cy="11" r="2.3" fill="none" stroke="currentColor" stroke-width="1.8"/><circle cx="14.5" cy="10" r="2.3" fill="none" stroke="currentColor" stroke-width="1.8"/></svg>';
-const TAG={nahrung:['beere','Nahrung'],brennholz:['holz','Brennholz'],wasser:['wasser','Wasser'],giftig:['gift','Giftig'],unbekannt:['frage','Unbekannt'],rohstoff:['geo','Rohstoff'],wild:['tier','Wild'],feuer:['feuer','Feuer'],vorrat:['vorrat','Vorrat']};
+// Wirkung hergestellter Dinge (beim Antippen in der Ablage)
+const WIRK={faustkeil:['Feuerholz geht schneller',['werkzeug']],grabstock:['Wurzeln ausgraben geht doppelt so schnell',['werkzeug']],schnur:['Zum Binden und Knüpfen',['rohstoff']],
+  beutel:['Damit holen sie Wasser, abends wird am Feuer getrunken',['werkzeug']],wasser:['Trinkwasser im Beutel',['wasser','vorrat']],speer:['Wölfe bleiben weiter weg, die Wache hat weniger Angst',['werkzeug','schutz']],
+  schmuck:['Wer sie trägt, fühlt sich wohl und weniger allein',['schutz']],stein:['Rohstoff zum Kombinieren',['rohstoff']],fasern:['Rohstoff zum Kombinieren',['rohstoff']]};
+IC.werkzeug='<svg width="22" height="22" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 20l10-10" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"/><path d="M11 5l4-2 6 6-2 4-3-1-4-4z" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round"/></svg>';
+IC.schutz='<svg width="22" height="22" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3l8 3v6c0 5-3.5 8-8 9-4.5-1-8-4-8-9V6z" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round"/></svg>';
+const TAG={werkzeug:['werkzeug','Werkzeug'],schutz:['schutz','Schutz'],nahrung:['beere','Nahrung'],brennholz:['holz','Brennholz'],wasser:['wasser','Wasser'],giftig:['gift','Giftig'],unbekannt:['frage','Unbekannt'],rohstoff:['geo','Rohstoff'],wild:['tier','Wild'],feuer:['feuer','Feuer'],vorrat:['vorrat','Vorrat']};
 function objFind(d){const S=settlers,C=[],add=(p,r,f)=>{const v=p.distanceTo(d);if(v<r)C.push([v,f])};
   add(S.fire,.0005,()=>['Lagerfeuer',['feuer'],S.fl>.03?'brennt, Glut für etwa '+Math.round(S.fuel)+' Stunden':'aus']);
   add(S.pile,.0005,()=>['Holzstapel',['brennholz','vorrat'],Math.floor(S.wood)+' Scheite']);
@@ -15,13 +21,15 @@ function objFind(d){const S=settlers,C=[],add=(p,r,f)=>{const v=p.distanceTo(d);
   for(const q of S.dead)add(q.tree.d,.0006,()=>['Baum mit Totholz',['brennholz'],q.n+' Äste am Boden']);
   for(const q of S.mats||[])add(q.pos,.0004,()=>[q.typ==='stein'?'Kiesel am Ufer':'Schilf',['rohstoff'],q.n>0?q.n+' übrig, kommt nach':'leer, kommt nach']);
   if(S.mg)add(offsetDir(S.pile,S.B,0,.00055),.0005,()=>['Ablage',['rohstoff','vorrat'],Object.keys(S.mg).filter(k=>invN(k)>0).map(k=>ITEM[k]+' '+invN(k)).join(', ')||'leer']);
-  if(S.wsN)add(offsetDir(S.fire,S.B,Math.cos(S.wsA)*.0026,Math.sin(S.wsA)*.0026),.0012,()=>['Windschirm',['feuer'],S.wsN+' von 3 Abschnitten']);
+  const wp=(G,x,y,z)=>{const v=new THREE.Vector3(x,y,z);G.updateMatrixWorld(true);G.localToWorld(v);planet.worldToLocal(v);return v.normalize()};
+  if(S.wsN&&S.wsG)for(let i=0;i<S.wsN;i++)add(wp(S.wsG,...S.wsP[i]),.0009,()=>['Windschirm',['schutz'],S.wsN+' von 3 Abschnitten · '+(S.wsN>=2?'hält den Wind ab: am Feuer bleibt es warm, auch wenn es herunterbrennt; nachts weniger Angst':'hält etwas Wind ab, ab 2 Abschnitten bleibt es am Feuer warm')]);
+  if(S.mgG)for(const k in WIRK)if(invN(k)>0&&S.mgL[k]){const [,x,z]=S.mgL[k];add(wp(S.mgG,x,.05,z),.00028,()=>[ITEM[k]+' ('+invN(k)+')',WIRK[k][1],WIRK[k][0]])}
   for(const tr of startProps.trees)add(tr.d,tr.k===7?.0004:.0005,()=>tr.k===7?['Busch',[],'']:[tr.k===1?'Nadelbaum':'Laubbaum',[],'Holz zum Bauen (später)']);
   for(const r of startProps.obst)if(r.r>.0003&&!startProps.trees.some(tr=>tr.d===r.d))add(r.d,r.r+.0002,()=>[r.r>.0008?'Riesiger Felsbrocken':'Felsbrocken',['rohstoff'],'Stein für Werkzeuge (später)']);
   if(fauna)for(const a of fauna.list)if(a.d)add(a.d,.0006,()=>[{deer:'Hirsch',rabbit:'Kaninchen',duck:'Ente',bird:'Vogel',wolf:'Wolf'}[a.type]||'Tier',['wild'],'Jagd kommt später']);
   if(!C.length){const sm=sample(faceOf(d,S.ff),d);if(d.distanceTo(startFx.pond)<startFx.pr*1.4)C.push([1,()=>['Tümpel',['wasser'],'Trinkwasser, Enten']]);else if(sm.ft>.05)C.push([1,()=>['Bach',['wasser'],'Trinkwasser']])}
   C.sort((a,b)=>a[0]-b[0]);return C.length?C[0][1]():null}
-function objInfo(x,y){if(!settlers||!settlers.G.visible||!settlers.srcs)return false;const d=tapDir(x,y);if(!d)return false;const r=objFind(d);if(!r)return false;
+function objInfo(x,y){if(!settlers||!settlers.G.visible||!settlers.srcs)return false;const d=tapDir(x,y);if(!d)return false;const r=objFind(d);if(!r)return false;if(r[0]==='Lagerfeuer'){wbToggle();return true}
   const e=$('oinfo'),[name,tags,sub]=r;e.innerHTML='';const b=document.createElement('b');b.textContent=name;e.append(b);
   if(sub){const sm=document.createElement('small');sm.textContent=sub;e.append(sm)}
   if(tags.length){const w=document.createElement('div');w.className='tags';for(const k of tags){const [ic,t]=TAG[k],sp=document.createElement('span');sp.className='tag';sp.innerHTML=IC[ic]||'';sp.append(t);w.append(sp)}e.append(w)}

@@ -27,7 +27,8 @@ function kbAd(){return settlers.list.filter(o=>o.kind!=='kind')}
 function kbWho(){return KB.wer==='alle'?kbAd():kbAd().filter(o=>o.name===KB.wer)}
 function kbRender(){if(!settlers)return;const T=TUT[KB.tut];if(!T.wo.some(w=>w[0]===KB.wo))KB.wo=T.wo[0][0];
   const btn=(grp,val,html,on)=>`<button class="kb-o" data-g="${grp}" data-v="${val}" aria-pressed="${on}">${html}</button>`;
-  $('kbWer').innerHTML=kbAd().map(o=>btn('wer',o.name,`${IC[o.sex]}<span>${o.name}<small>${o.sex==='w'?'Frau':'Mann'} · ${kbDoing(o)} · ${hunTxt(o)}</small></span>`,KB.wer===o.name)).join('')+btn('wer','alle',`${IC.alle}<span>Alle</span>`,KB.wer==='alle');
+  const solo=KB.sel&&kbAd().includes(KB.sel); /* angetippte Person: nur sie zeigen */
+  $('kbWer').innerHTML=(solo?[KB.sel]:kbAd()).map(o=>btn('wer',o.name,`${IC[o.sex]}<span>${o.name}<small>${o.sex==='w'?'Frau':'Mann'} · ${kbDoing(o)} · ${hunTxt(o)}</small></span>`,KB.wer===o.name)).join('')+(solo?'':btn('wer','alle',`${IC.alle}<span>Alle</span>`,KB.wer==='alle'));
   $('kbTut').innerHTML=Object.entries(TUT).map(([k,v])=>btn('tut',k,`${IC[v.ic]}<span>${v.t}</span>`,KB.tut===k)).join('');
   if(KB.tut==='kombinieren'){const cnt=k=>KB.mix.filter(x=>x===k).length;$('kbWo').innerHTML=MIXABLE.filter(k=>invN(k)>0).map(k=>btn('mix',k,`<span>${ITEM[k]}<small>${invN(k)} da${cnt(k)?' · gewählt '+cnt(k):''}</small></span>`,cnt(k)>0)).join('')+(KB.mix.length?btn('mixclr','-','<span>✕ Auswahl leeren</span>',false):'')||'<span class="kb-none">Noch nichts zum Kombinieren auf Lager</span>'}
   else $('kbWo').innerHTML=T.wo.map(([k,t])=>btn('wo',k,`<span>${t}</span>`,KB.wo===k)).join('');

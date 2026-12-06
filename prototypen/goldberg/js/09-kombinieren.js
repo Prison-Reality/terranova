@@ -7,25 +7,43 @@ const REZ={'stein+stein':{r:'faustkeil',t:'Faustkeil',keep:[]},'faustkeil+holz':
   'fasern+holz':{r:'windschirm',t:'Windschirm',keep:[],bau:true},'holz+schnur':{r:'windschirm',t:'Windschirm',keep:[],bau:true},'fasern+stein':{r:'schmuck',t:'Kette',keep:[]},
   'beeren+wurzeln':{r:'brei',t:'Brei',keep:[]},'beeren+obst':{r:'brei',t:'Brei',keep:[]},'obst+wurzeln':{r:'brei',t:'Brei',keep:[]},'pilze+wurzeln':{r:'brei',t:'Brei',keep:[]}};
 const NIX=['Es hält nicht zusammen','Ein hübsches Muster, sonst nichts','Das passt nicht zusammen','Nichts Brauchbares dabei','Sieht lustig aus, nützt aber nichts'];
+// Eigene Formen für Hergestelltes (Hand und Ablage): [typ, sx,sy,sz, x,y,z, farbe, rotX, rotZ]; typ: sph, cone, cyl, torus
+function shapeGeo(parts){const P=[],N=[],C=[],c=new THREE.Color();
+  for(const [t,sx,sy,sz,x,y,z,col,rx,rz] of parts){let g=t==='cone'?new THREE.ConeGeometry(.5,1,7):t==='cyl'?new THREE.CylinderGeometry(.5,.5,1,6):t==='torus'?new THREE.TorusGeometry(.5,.16,5,10):new THREE.IcosahedronGeometry(.5,1);
+    if(g.index)g=g.toNonIndexed();g.scale(sx,sy,sz);if(rx)g.rotateX(rx);if(rz)g.rotateZ(rz);g.translate(x,y,z);g.computeVertexNormals();c.set(col);
+    P.push(...g.attributes.position.array);N.push(...g.attributes.normal.array);for(let i=0;i<g.attributes.position.count;i++)C.push(c.r,c.g,c.b);g.dispose()}
+  const g=new THREE.BufferGeometry();g.setAttribute('position',new THREE.Float32BufferAttribute(P,3));g.setAttribute('normal',new THREE.Float32BufferAttribute(N,3));g.setAttribute('color',new THREE.Float32BufferAttribute(C,3));return g}
+// Formen stehend (y = Länge). Faustkeil: Tropfen; Grabstock: Stock mit dunkler Spitze; Speer: Schaft, Steinspitze, Wicklung; Beutel: Kugel mit Hals und Band; Schnur: Rolle; Kette: Perlenring
+const SHAPE={faustkeil:[['sph',.15,.15,.08,0,0,0,'#77736b'],['cone',.15,.2,.08,0,.16,0,'#8a8680'],['sph',.07,.1,.085,.02,.04,0,'#5e5a54']],
+  grabstock:[['cyl',.05,.95,.05,0,.02,0,'#7a5a36'],['cone',.05,.16,.05,0,-.53,0,'#3e2a1a',Math.PI]],
+  speer:[['cyl',.05,1.8,.05,0,0,0,'#8a6a40'],['cone',.09,.26,.05,0,1.03,0,'#77746c'],['torus',.09,.09,.12,0,.86,0,'#c8b888',Math.PI/2]],
+  beutel:[['sph',.26,.24,.24,0,0,0,'#7a5a3a'],['cyl',.09,.08,.09,0,.14,0,'#6a4a2e'],['torus',.11,.11,.14,0,.15,0,'#c8b888',Math.PI/2],['cyl',.02,.24,.02,0,.28,0,'#c8b888']],
+  wasser:[['sph',.3,.3,.28,0,0,0,'#4e3e2c'],['cyl',.09,.08,.09,0,.17,0,'#3e2e1e'],['torus',.11,.11,.14,0,.18,0,'#c8b888',Math.PI/2],['cyl',.02,.22,.02,0,.3,0,'#c8b888']],
+  schnur:[['torus',.22,.22,.3,0,0,0,'#c8b888',Math.PI/2],['torus',.2,.2,.3,0,.04,0,'#b8a878',Math.PI/2],['torus',.18,.18,.3,0,.08,0,'#c8b888',Math.PI/2]],
+  schmuck:[['torus',.2,.2,.08,0,0,0,'#8a7a5a',Math.PI/2],...[0,1,2,3,4,5,6].map(i=>['sph',.06,.06,.06,Math.cos(i*.9)*.1,0,Math.sin(i*.9)*.1,'#f0e8d8'])]};
+// liegend in der Ablage: lange Dinge flach hinlegen
+const LIE={grabstock:1,speer:1,faustkeil:1};
+function shapeAt(k,x,y,z,lie){return SHAPE[k].map(p=>{const q=p.slice();if(lie){const [t,sx,sy,sz,px,py,pz,col,rx,rz]=q;return [t,sx,sy,sz,x+px,y+.04+(-pz),z+py,col,(rx||0)+Math.PI/2,rz]}q[4]+=x;q[5]+=y+(k==='beutel'||k==='wasser'?.13:k==='schnur'?.02:0);q[6]+=z;return q})}
 function invN(k){const S=settlers;if(!S)return 0;if(k==='holz')return Math.floor(S.wood);if(FOOD[k])return S.food[k]||0;return (S.inv&&S.inv[k])||0}
 function invAdd(k,n){const S=settlers;if(k==='holz'){S.wood=Math.max(0,S.wood+n);return}
   if(FOOD[k]){const a=S.store[k];if(n>0)for(let i=0;i<n;i++)a.push({d:S.day,g:false});else for(let i=0;i<-n&&a.length;i++){const j=a.findIndex(x=>!x.g);a.splice(j<0?0:j,1)}S.food[k]=a.length;foodStore(S);return}
-  S.inv[k]=Math.max(0,(S.inv[k]||0)+n);matShow(S)}
+  if(n>0)learn('m:'+k);S.inv[k]=Math.max(0,(S.inv[k]||0)+n);matShow(S)}
 function mixKey(m){return m.slice().sort().join('+')}
 function mixHas(m){const c={};for(const k of m)c[k]=(c[k]||0)+1;return Object.entries(c).every(([k,n])=>invN(k)>=n)}
 function mixDone(o,m,S){const key=mixKey(m),R=REZ[key];
-  if(!R){const lose=m.filter(k=>FOOD[k]);for(const k of m)if(!lose.includes(k))invAdd(k,1);const t=NIX[Math.floor(Math.random()*NIX.length)];evt(o.name+': '+m.map(k=>ITEM[k]).join(' + ')+' → '+t+(lose.length?' (das Essen ist hin)':''),'frage');auSfx('rustle',o.d);return}
+  if(!R){const lose=m.filter(k=>FOOD[k]);for(const k of m)if(!lose.includes(k))invAdd(k,1);const t=NIX[Math.floor(Math.random()*NIX.length)];evt(o.name+': '+m.map(k=>ITEM[k]).join(' + ')+' → '+t+(lose.length?' (das Essen ist hin)':''),'frage');auSfx('misslingt',o.d);return}
   for(const k of R.keep)invAdd(k,1);
   if(R.bau){if((S.wsN||0)<3){S.wsN=(S.wsN||0)+1;wsShow(S)}else evt(o.name+': Der '+R.t+' ist schon fertig','frage')}else if(R.r==='schmuck'){o.schmuck=true;o.allein=0;o.angst=0;invAdd('schmuck',1)}else invAdd(R.r,1);
+  S.rezN[key]=(S.rezN[key]||0)+1;
   if(!S.rez.has(key)){const first=![...S.rez].some(k=>REZ[k].r===R.r);S.rez.add(key);if(first)discover('k:'+R.r,'funke','Neue Erkenntnis: '+R.t,o.name+' hat '+m.map(k=>ITEM[k]).join(' + ')+' kombiniert',o.d)}
-  else auSfx('plop',o.d)}
+  else auSfx('gelingt',o.d)}
 // Erkenntnis durch Tun: Hinweise sammeln, bei der Schwelle probiert der Siedler die Kombination selbst (Entwurf Wissenssystem, Kap. 4)
 const HINT={'stein+stein':{th:6},'faustkeil+holz':{th:5,req:'faustkeil'},'fasern+fasern':{th:6},'fasern+fasern+schnur':{th:6,req:'schnur'},'fasern+holz':{th:5},'holz+schnur+stein':{th:6,req:'schnur'},'beeren+wurzeln':{th:7}};
 function hint(key,v,o){const S=settlers,H=S.hints[key];if(!H||S.rez.has(key)||H.try)return;if(HINT[key].req&&!invN(HINT[key].req)&&!S.rez.has(Object.keys(REZ).find(k=>REZ[k].r===HINT[key].req)))return;
-  H.h+=v;if(!H.ahn&&H.h>=H.th*.5){H.ahn=true;evt(o.name+' '+['dreht nachdenklich etwas in den Händen','grübelt am Feuer','probiert etwas aus, gibt dann auf'][Math.floor(Math.random()*3)],'frage')}
+  H.h+=v;if(!H.ahn&&H.h>=H.th*.5){H.ahn=true;H.who=o.name;evt(o.name+' '+['dreht nachdenklich etwas in den Händen','grübelt am Feuer','probiert etwas aus, gibt dann auf'][Math.floor(Math.random()*3)],'frage')}
   if(H.h>=H.th)H.try=o}
 function matSetup(S){const B=S.B,F=startFx,rnd=S.rnd,ff=S.ff,ok=d=>walkable(d,faceOf(d,ff),null,1),mk=(geo,p)=>{const m=new THREE.Mesh(geo,animMat);m.frustumCulled=false;p.add(m);return m};
-  S.inv={stein:0,fasern:0,schnur:0,faustkeil:0,grabstock:0,beutel:0,speer:0,schmuck:0,wasser:0};S.rez=new Set();S.hints={};for(const k in HINT)S.hints[k]={h:0,th:HINT[k].th*(.7+.6*rnd()),ahn:false,try:null};S.mats=[];
+  S.inv={stein:0,fasern:0,schnur:0,faustkeil:0,grabstock:0,beutel:0,speer:0,schmuck:0,wasser:0};S.rez=new Set();S.rezN={};S.wk=new Set();S.hints={};for(const k in HINT)S.hints[k]={h:0,th:HINT[k].th*(.7+.6*rnd()),ahn:false,try:null};S.mats=[];
   const P={stein:[[.16,.07,.12,0,0,0,'#8a8780'],[.12,.06,.1,.14,0,.06,'#a29e95'],[.1,.05,.09,-.06,0,.13,'#77746c']],fasern:[[.04,.7,.04,0,.35,0,'#9aa860'],[.04,.62,.04,.06,.31,.03,'#b4b878'],[.04,.66,.04,-.05,.33,-.02,'#8a9a50'],[.04,.58,.04,.02,.29,-.07,'#a8b068']]};
   const add=(typ,pos,stand,n)=>{const g=new THREE.Group();S.G.add(g);const offs=[];for(let i=0;i<n;i++)offs.push([(rnd()-.5)*.6,0,(rnd()-.5)*.6]);const parts=[];for(const [x,y,z] of offs)for(const p of P[typ])parts.push([p[0],p[1],p[2],p[3]+x,p[4]+y,p[5]+z,p[6]]);
     const m=mk(partsGeo(parts),g);g.scale.setScalar(.0005);placeAnimal({g},pos,B[0].clone(),0);S.mats.push({typ,pos,stand,n,max:n,m,g,per:m.geometry.attributes.position.count/n,resv:null,bad:-99})};
@@ -36,12 +54,13 @@ function matSetup(S){const B=S.B,F=startFx,rnd=S.rnd,ff=S.ff,ok=d=>walkable(d,fa
   const mg=new THREE.Group();S.G.add(mg);S.mg={};const side=offsetDir(S.pile,B,0,.00055);
   const L={stein:[P.stein[0],-.5,0,.18],fasern:[[.05,.05,.7,0,.03,0,'#a8b068'],-.15,0,.08],schnur:[[.24,.06,.24,0,.03,0,'#b8a878'],.15,-.3,.08],faustkeil:[[.16,.08,.24,0,.04,0,'#6e6a62'],.45,-.3,.2],grabstock:[[.05,.05,1.1,0,.03,0,'#7a5a36'],.2,.35,.1],
     speer:[[.05,.05,1.5,0,.03,0,'#8a6a40'],-.1,.6,.1],beutel:[[.26,.22,.22,0,.11,0,'#7a5a3a'],.6,.15,.3],wasser:[[.22,.26,.2,0,.13,0,'#5a4a36'],.9,-.1,.26],schmuck:[[.08,.08,.08,0,.04,0,'#f0e8d8'],.9,.4,.1]};
-  for(const [k,[p,x,z,dx]] of Object.entries(L)){const parts=[];for(let i=0;i<6;i++)parts.push([p[0],p[1],p[2],x+(i%3)*dx*.9,p[4]+Math.floor(i/3)*p[1],z+Math.floor(i/3)*.12,p[6]]);const m=mk(partsGeo(parts),mg);m.userData.per=m.geometry.attributes.position.count/6;S.mg[k]=m}
-  mg.scale.setScalar(.0005*1.3);placeAnimal({g:mg},side,S.fire.clone().sub(side).normalize(),0);matShow(S);
+  for(const [k,[p,x,z,dx]] of Object.entries(L)){let m;if(SHAPE[k]){const parts=[];for(let i=0;i<6;i++)parts.push(...shapeAt(k,x+(i%3)*dx*.9,Math.floor(i/3)*.06,z+Math.floor(i/3)*.14,LIE[k]));m=mk(shapeGeo(parts),mg)}
+    else{const parts=[];for(let i=0;i<6;i++)parts.push([p[0],p[1],p[2],x+(i%3)*dx*.9,p[4]+Math.floor(i/3)*p[1],z+Math.floor(i/3)*.12,p[6]]);m=mk(partsGeo(parts),mg)}m.userData.per=m.geometry.attributes.position.count/6;S.mg[k]=m}
+  mg.scale.setScalar(.0005*1.3);placeAnimal({g:mg},side,S.fire.clone().sub(side).normalize(),0);S.mgG=mg;S.mgL=L;matShow(S);
   // Windschirm: drei Abschnitte im Bogen hinter den Schlafplätzen (schräge Stangen, Fasermatten)
   const wg=new THREE.Group();S.G.add(wg);const parts=[];const a0=Math.atan2(S.pile.clone().sub(S.fire).dot(B[1]),S.pile.clone().sub(S.fire).dot(B[0]))+Math.PI*.5;
   for(let sct=0;sct<3;sct++)for(let i=0;i<4;i++){const a=a0+(sct*4+i-5.5)*.16,R=3.3,x=Math.cos(a)*R,z=Math.sin(a)*R;parts.push([.08,1.5,.08,x,.6,z,'#6a4a2c',-.5],[.6,.9,.08,x,.55,z,'#8a9a58',-.5])}
-  const wm=mk(partsGeo(parts.map(p=>p)),wg);wm.userData.per=wm.geometry.attributes.position.count/3;S.wsM=wm;S.wsA=a0;
+  const wm=mk(partsGeo(parts.map(p=>p)),wg);wm.userData.per=wm.geometry.attributes.position.count/3;S.wsM=wm;S.wsA=a0;S.wsG=wg;S.wsP=[0,1,2].map(sct=>{const a=a0+(sct*4+1.5-5.5)*.16;return [Math.cos(a)*3.3,.6,Math.sin(a)*3.3]});
   // Stangen zum Feuer neigen: jede Stange einzeln ausrichten ist teuer; stattdessen kippt die ganze Gruppe nicht, die Neigung steckt in rotX (in Richtung lokaler z). Reicht als Blockout.
   wg.scale.setScalar(.0005*1.6);placeAnimal({g:wg},S.fire,B[0].clone(),0);S.wsN=0;wsShow(S)}
 function matShow(S){if(!S.mg)return;for(const k in S.mg){const m=S.mg[k];m.geometry.setDrawRange(0,Math.min(6,invN(k)>0?Math.ceil(invN(k)/(k==='stein'||k==='fasern'?2:1)):0)*m.userData.per)}}
@@ -59,7 +78,7 @@ ACTIONS.wasser={id:'wasser',mat:true,verb:'Holen',objekt:'Wasser',satz:'{wer} ho
 // Kombinieren am Feuer: Zutaten werden beim Start genommen; Ergebnis am Ende (klopfen, schaben)
 ACTIONS.kombinieren={id:'kombinieren',verb:'Kombinieren',objekt:'Dinge',satz:'{wer} probiert etwas aus',takt:6,kap:1,tempo:1,haltung:'klopfen',direkt:true,
   tmul:(o,j)=>j.mix&&j.mix.length>2?1.4:1,ziel(o,S){const k=S.list.indexOf(o),a=k*1.3+.4,st=offsetDir(S.fire,S.B,Math.cos(a)*.0006,Math.sin(a)*.0006);return {pos:S.fire,stand:st,resv:null}},hat:()=>true,nimm:()=>true,
-  wirkung(j,S,o){mixDone(o,j.mix,S)},ton:{takt:()=>'knap',abliefern:'knap'}};
+  wirkung(j,S,o){mixDone(o,j.mix,S)},ton:{takt:()=>'mix',lauf:'mix'}};
 function mixStart(o,m){if(!mixHas(m))return false;for(const k of m)invAdd(k,-1);jobStart(o,'kombinieren');o.job.mix=m.slice();return true}
 // Werkzeuge beschleunigen: Faustkeil (Äste brechen), Grabstock (Wurzeln)
 ACTIONS.feuerholz.tmul=()=>invN('faustkeil')>0?.7:1;ACTIONS.wurzeln.tmul=()=>invN('grabstock')>0?.5:1;

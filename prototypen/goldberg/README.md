@@ -20,3 +20,7 @@
 - Steuerung: Ziehen = drehen, Pinch/Mausrad = zoomen, 2 Finger drehen / Q, E / Rechtsklick = Ansicht drehen, 2-Finger-Doppeltipp = Norden oben.
 
 Stand: 06.12.2026. Live-Version als privates Claude-Artifact.
+
+## Wissen am Feuer
+
+Lagerfeuer antippen öffnet das Wissensbuch der Gruppe: nach Wissensgebieten geordnet, jede Zeile mit Gewissheit (Unbekannt, Vermutet, Erprobt, Gesichert) als Symbol und Wort. Es zeigt nur, was die Gruppe kennt. Hergestellte Dinge in der Ablage und der Windschirm sind antippbar und nennen ihre Wirkung.
