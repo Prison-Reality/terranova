@@ -125,7 +125,7 @@ function settlerTick(dt,t){
         o.jcool=(o.jcool||0)-dt;if(o.jump){}else{
         for(const da of [0,.5,-.5,1,-1,1.6,-1.6,2.3,-2.3]){const hh=o.h.clone().applyAxisAngle(o.d,da),nd=o.d.clone().addScaledVector(hh,step).normalize(),fi=faceOf(nd,o.f);
           if(loose?walkable(nd,fi,null,step):walkable(nd,fi,cur,step)){o.d.copy(nd);o.f=fi;if(da)o.h.copy(hh);ok=true;break}}
-        if(ok){moving=true;o.stuck=Math.max(0,o.stuck-dt)}else{o.stuck+=dt;o.h.applyAxisAngle(o.d,2.5);if(o.st==='walk'&&o.stuck>3){if(o.explore)S.badEdges.push({d:o.tgt.clone(),t});o.st='idle';o.tm=.5}if(jm&&o.job.ph==='gehen'&&o.stuck>3){o.job.res.bad=t;jobRelease(o.job);o.job.ph='suchen'}}
+        if(ok){moving=true;o.stuck=Math.max(0,o.stuck-dt)}else{o.stuck+=dt;o.stT=(o.stT||0)-dt;if(o.stT<=0){o.stT=.4;o.h.applyAxisAngle(o.d,o.stuck>1.2?2.5:(Math.random()<.5?1:-1)*.9)}if(o.st==='walk'&&o.stuck>3){if(o.explore)S.badEdges.push({d:o.tgt.clone(),t});o.st='idle';o.tm=.5}if(jm&&o.job.ph==='gehen'&&o.stuck>3){o.job.res.bad=t;jobRelease(o.job);o.job.ph='suchen'}}
         if(o.st==='home'&&o.stuck>40&&!exploredJS(o.d)){o.d.copy(o.tgt);o.f=faceOf(o.d,o.f)}}}}
     if(o.st!=='walk')o.explore=false;
     if(o.st==='sit'){o.d.copy(seat);o.h.copy(fire.clone().sub(seat).normalize());if(evening&&Math.random()<dt*.04)auSfx('murmur',o.d);if(evening&&!kid&&S.hints&&Math.random()<dt*.06){const ks=Object.keys(S.hints).filter(k=>mixHas(k.split('+')));if(ks.length)hint(ks[Math.floor(Math.random()*ks.length)],1,o)}/* am Feuer mit Dingen herumspielen */if(o.dur>25&&(S.inv&&S.inv.wasser>0)&&Math.random()<dt*.5){S.inv.wasser--;o.dur=Math.max(0,o.dur-40);auSfx('slurp',o.d);matShow(S)}if(o.hun>12){o.eatT=(o.eatT==null?Math.random()*2:o.eatT)-dt;if(o.eatT<=0){o.eatT=2+Math.random()*1.5;eatOne(o,S)}}} // Abendessen am Feuer
@@ -190,7 +190,7 @@ function settlerTick(dt,t){
     if(moving&&!o.jump&&vis){const H=Math.PI/2,TP2=6.283;for(const off of [0,Math.PI])if(Math.floor((ph0+off-H)/TP2)!==Math.floor((o.ph+off-H)/TP2))auSfx('step',o.d,hold)}
     if(!moving){o.idle=(o.idle||0)+dt;const look=Math.sin(o.idle*.35+o.seat*3)*Math.sin(o.idle*.13+o.seat);L.head.rotation.y=.5*look*(1-w);if(!sit){L.torso.rotation.y+=.12*look*(1-w);o.body.position.y+=.006*Math.sin(o.idle*1.7+o.seat)*(1-w)}} // Umschauen, Atmen
     else L.head.rotation.y*=.9;
-    placeAnimal(o,o.d,o.h,o.jl||0)}
+    placeAnimal(o,o.d,faceTick(o,dt,moving),o.jl||0)}
   if(fmDirty&&t-fmLast>.25){fogTex.needsUpdate=true;fmDirty=0;fmLast=t}
   if(mdDirty&&t-mdLast>2){mdDirty=false;mdLast=t;updateMaxD()}
 }
@@ -200,3 +200,9 @@ function sepTick(S,dt){const L=S.list,R=.00022,free=o=>!(o.st==='sleep'||o.st===
   for(let i=0;i<L.length;i++)for(let k=i+1;k<L.length;k++){const a=L[i],b=L[k];if(!free(a)&&!free(b))continue;const v=a.d.clone().sub(b.d),dd=v.length();if(dd>=R)continue;
     if(dd<1e-9)v.copy(S.B[0]).applyAxisAngle(a.d,i*1.3+k);v.addScaledVector(a.d,-v.dot(a.d)).normalize();const push=Math.min(R-dd,.0004*dt)*(free(a)&&free(b)?.5:1);
     for(const [o,sg] of [[a,1],[b,-1]]){if(!free(o))continue;const n=o.d.clone().addScaledVector(v,sg*push).normalize();if(walkable(n,faceOf(n,o.f),null,push))o.d.copy(n)}}}
+
+// Sichtbare Blickrichtung folgt o.h gedämpft: höchstens ~200°/s, im Stehen kleine Wackler ignorieren (keine wilden Drehungen)
+function faceTick(o,dt,moving){const up=o.d,h=o.h.clone().addScaledVector(up,-o.h.dot(up));if(h.lengthSq()<1e-12)return o.hv||o.h;h.normalize();
+  if(!o.hv){o.hv=h.clone();return o.hv}const v=o.hv.addScaledVector(up,-o.hv.dot(up));if(v.lengthSq()<1e-12){o.hv.copy(h);return o.hv}v.normalize();
+  const ang=Math.atan2(v.clone().cross(h).dot(up),Math.min(1,Math.max(-1,v.dot(h)))),still=!moving&&o.st!=='sit'&&o.st!=='sleep';
+  if(still&&Math.abs(ang)<.6)return o.hv;const mx=(still?2:3.5)*dt;v.applyAxisAngle(up,Math.max(-mx,Math.min(mx,ang)));o.hv.copy(v);return o.hv}
