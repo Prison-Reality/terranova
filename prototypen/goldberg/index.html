@@ -37,6 +37,8 @@ body.clean .bar,body.clean .info,body.clean .legend{display:none!important}
 body.clean .snd{display:none}
 .evt{position:fixed;left:50%;transform:translateX(-50%);top:max(14px,env(safe-area-inset-top));z-index:7;display:flex;align-items:center;gap:10px;max-width:calc(100% - 24px);padding:10px 16px;background:rgba(18,20,24,.86);color:#f4f1ea;border:1px solid rgba(255,255,255,.3);border-radius:16px;font:600 15px/1.3 system-ui,sans-serif}
 .evt[hidden]{display:none}.evt svg{flex:none}
+.disc{position:fixed;left:50%;transform:translateX(-50%);top:calc(max(14px,env(safe-area-inset-top)) + 64px);z-index:8;display:flex;align-items:center;gap:10px;max-width:calc(100% - 24px);padding:8px 8px 8px 14px;background:rgba(18,20,24,.9);color:#f4f1ea;border:2px solid #f4f1ea;border-radius:16px;font:600 15px/1.3 system-ui,sans-serif}
+.disc[hidden]{display:none}.disc svg{flex:none}.disc small{display:block;font-weight:400;opacity:.85}.disc button{flex:none;white-space:nowrap;min-height:44px;min-width:44px;padding:0 14px;border-radius:12px;border:1px solid rgba(255,255,255,.5);background:rgba(255,255,255,.12);color:inherit;font:600 15px system-ui,sans-serif}.disc button.go{background:#f4f1ea;color:#141210}
 .kb{position:fixed;left:50%;transform:translateX(-50%);bottom:max(10px,env(safe-area-inset-bottom));width:min(760px,calc(100% - 20px));z-index:6;background:rgba(18,20,24,.86);color:#f4f1ea;border:1px solid rgba(255,255,255,.22);border-radius:18px;padding:12px;font:15px/1.3 system-ui,sans-serif;backdrop-filter:blur(10px);-webkit-backdrop-filter:blur(10px)}
 .kb[hidden],.kbhint[hidden],.kblbl[hidden]{display:none}
 .kb-cols{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:10px}
@@ -85,6 +87,7 @@ body:not(.clean) .snd{top:auto;bottom:max(12px,env(safe-area-inset-bottom));righ
 <div id="kbHint" class="kbhint" hidden><span id="kbHintT">Tippe auf das Ziel</span><button id="kbHintX" class="kb-b">✗ Abbrechen</button></div>
 <div id="kbLbl" class="kblbl" hidden></div>
 <div id="evt" class="evt" hidden role="status" aria-live="polite"></div>
+<div id="disc" class="disc" hidden role="status" aria-live="polite"><span id="discIc"></span><span id="discT"></span><button class="go" id="discGo">Gehe zu</button><button id="discX" aria-label="Schließen">✕ Schließen</button></div>
 <div id="seedLbl" class="seedlbl" aria-live="polite"></div>
 <div class="info" id="info"><b>Wird geladen …</b></div>
 <div class="legend" id="legend"></div>
@@ -1459,7 +1462,7 @@ function settlerTick(dt,t){
   if(!settlers){if(startProps&&startFx)settlers=makeSettlers();else return}
   const a=dist-1,vis=a<.03&&view==='biome';settlers.G.visible=vis;const F=startFx,B=F.B,fire=settlers.fire;
   // Spieluhr: Tag = 6 min, Nacht ist ein Viertel davon und läuft 3x schneller (kurze Nächte)
-  const S=settlers;if(!S.food)foodSetup(S);if(S.buzz)fliesTick(S,t);const tod0=(S.clock/DAY+.08)%1;S.clock+=dt*(tod0>.75?NIGHT_FF:1);
+  const S=settlers;if(!S.food){foodSetup(S);discSetup(S)}if(S.buzz)fliesTick(S,t);const tod0=(S.clock/DAY+.08)%1;S.clock+=dt*(tod0>.75?NIGHT_FF:1);
   const tod=(S.clock/DAY+.08)%1,day=Math.floor(S.clock/DAY+.08),night=tod>.75,evening=tod>.66&&!night;
   const range=Math.min(.05,.012+.007*day);
   if(day!==S.day){S.day=day;for(const q of S.dead){q.n=Math.min(q.max,q.n+2);q.sticks.forEach((m,i)=>m.visible=i<q.n)}foodDay(S);healthDay(S)} // Totholz und Nahrung wachsen nach, Wunden entzünden sich, Vergammeltes fliegt raus
@@ -1508,7 +1511,7 @@ function settlerTick(dt,t){
     if(o.st==='sit'){o.d.copy(seat);o.h.copy(fire.clone().sub(seat).normalize());if(evening&&Math.random()<dt*.04)auSfx('murmur',o.d);if(o.hun>12){o.eatT=(o.eatT==null?Math.random()*2:o.eatT)-dt;if(o.eatT<=0){o.eatT=2+Math.random()*1.5;eatOne(o,S)}}} // Abendessen am Feuer
     if(o.st==='sleep'){const b=bedOf(o,S);o.d.copy(b);o.h.copy(fire.clone().sub(b).normalize())}
     // Sichtradius aufdecken
-    if(!o.last||o.last.distanceTo(o.d)>SET_R*.2){fmPaint(o.d,SET_R);o.last=o.d.clone()}
+    if(!o.last||o.last.distanceTo(o.d)>SET_R*.2){fmPaint(o.d,SET_R);o.last=o.d.clone();if(o.kind!=='kind')discCheck(o,S)}
     // Gangzyklus: Phase aus der Geschwindigkeit (Schrittlänge passt zur Beinlänge), Gewicht 0..1 blendet Gehen/Stehen weich über
     // Gangzyklus (ca. 1,4 m/s): Phase aus der Geschwindigkeit, Schrittlänge passt zur Beinlänge; Gewicht w blendet Gehen/Stehen, sk Sitzen
     const v=moving?o.vs*(night?.00088:.00072)*carry*hf:0;const ph0=o.ph;o.ph+=dt*6.283*v/(.00078*(o.strA/.48)*o.g.scale.x/.0005);o.wk=(o.wk||0)+((moving?1:0)-(o.wk||0))*Math.min(1,dt*5);
@@ -1814,10 +1817,11 @@ const SFX={
   slurp(g,p,t){for(let i=0;i<2;i++){auNoise(t+i*.45,.14,'bandpass',rv(900,.2),3,g*.35,p,AU.world,.01);auTone(t+i*.45+.16,.08,'sine',rv(260,.15),170,g*.25,p,AU.world,.01)}},
   murmur(g,p,t){const n=3+Math.floor(Math.random()*4);let u=t;for(let i=0;i<n;i++){const d=rv(.14,.4);auTone(u,d,'triangle',rv(170,.25),rv(150,.25),g*.1,p,AU.world,.03,700);auNoise(u,d*.7,'bandpass',rv(600,.2),3,g*.05,p,AU.world,.03);u+=d+rv(.06,.6)}},
   ouch(g,p,t){auTone(t,.2,'sawtooth',rv(430,.15),rv(290,.1),Math.max(g,.2)*.12,p,AU.world,.01,1400);auTone(t+.05,.15,'sine',rv(860,.15),560,Math.max(g,.2)*.05,p,AU.world,.01)},
+  found(g,p,t){auTone(t,2.6,'sine',55,52,.16,0,AU.ui,.05);for(const [f,d,k] of [[110,0,'sawtooth'],[164.8,.07,'sawtooth'],[261.6,.15,'triangle'],[329.6,.22,'triangle'],[493.9,.32,'sine']])auTone(t+d,3.2-d,k,f*rv(1,.003),f*.995,k==='sine'?.05:.06,0,AU.ui,.55,k==='sawtooth'?900:2200)}, // Entdeckung: dunkler Mehrklang (a-Moll mit None), langsam anschwellend, kein Fanfarenstoß
   chime(g,p,t){for(const [f,d] of [[660,0],[880,.18],[990,.36]])auTone(t+d,.9,'sine',f,f,.14,p,AU.ui,.01)},
   gull(g,p,t){const n=1+Math.floor(Math.random()*3);for(let i=0;i<n;i++)auTone(t+i*.28,.24,'sawtooth',rv(1500,.1),rv(950,.1),g*.06,p,AU.amb,.02,2400)}
 };
-function auSfx(k,d,heavy){if(!AU.ctx||!AU.on||AU.ctx.state!=='running')return;let [g,p]=auAt(d);if(k==='howl'||k==='chime')g=Math.max(g,.4);if(k==='whisper'||k==='giggle')g=Math.max(g,.25);if(k==='murmur')g=Math.max(g*1.2,.0);if(g<.02)return;SFX[k](g,p,AU.ctx.currentTime+.01,heavy)}
+function auSfx(k,d,heavy){if(!AU.ctx||!AU.on||AU.ctx.state!=='running')return;let [g,p]=auAt(d);if(k==='howl'||k==='chime'||k==='found')g=Math.max(g,.4);if(k==='whisper'||k==='giggle')g=Math.max(g,.25);if(k==='murmur')g=Math.max(g*1.2,.0);if(g<.02)return;SFX[k](g,p,AU.ctx.currentTime+.01,heavy)}
 // Ambiente je Biom: Dauer-Ebenen (Pegel 0..1) und Ereignisse [pro Sekunde Tag, Nacht]; Mischung nach Biomen rund um die Bildmitte
 const AMB={
   grass:{wind:.35,leaves:.05,ev:{bird:[.5,0],cricket:[.3,3]}},steppe:{wind:.55,ev:{bird:[.2,0],cricket:[.2,2.5]}},
@@ -1950,6 +1954,34 @@ function orderUiTick(t){if(!settlers)return;const S=settlers;
   const L=$('kbLbl');if(o&&S.G.visible){const [x,y,z]=scr(o,.0013);if(z<1){L.hidden=false;L.style.left=x+'px';L.style.top=y+'px';if(t-kbLT>.25){kbLT=t;L.innerHTML=`${o.name} · ${o.sex==='w'?'Frau':'Mann'}<small>${kbDoing(o)} · ${hunTxt(o)}</small>`}}else L.hidden=true}else L.hidden=true;
   if(KB.open&&t-(KB.rT||0)>1){KB.rT=t;for(const b of $('kbWer').querySelectorAll('.kb-o')){const q=S.list.find(o=>o.name===b.dataset.v),sm=b.querySelector('small');if(q&&sm)sm.textContent=(q.sex==='w'?'Frau':'Mann')+' · '+kbDoing(q)+' · '+hunTxt(q)}
     const n=kbNight();if(n!==KB.nightShown){KB.nightShown=n;kbRender()}}}
+// ---------- Entdeckungen beim Erkunden: neues Terrain, neue Nahrungsquelle, unbekanntes Tier, auffällige Geländeform ----------
+IC.terrain='<svg width="22" height="22" viewBox="0 0 24 24" aria-hidden="true"><path d="M2 20l7-12 4 6 3-4 6 10z" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round"/></svg>';
+IC.tier='<svg width="22" height="22" viewBox="0 0 24 24" aria-hidden="true"><g fill="currentColor"><ellipse cx="12" cy="16" rx="4.5" ry="3.8"/><circle cx="6" cy="10" r="2"/><circle cx="10" cy="6.5" r="2"/><circle cx="14" cy="6.5" r="2"/><circle cx="18" cy="10" r="2"/></g></svg>';
+IC.geo='<svg width="22" height="22" viewBox="0 0 24 24" aria-hidden="true"><path d="M3 19l3-8 5-3 6 2 4 9z" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round"/><path d="M8 13l4 1" stroke="currentColor" stroke-width="2"/></svg>';
+const DISC={q:[],cur:null,t:0,seen:new Set()};
+// Eine Entdeckung je Schlüssel; Meldung 5 s mit „Gehe zu“ (Kamera fährt hin) und „Schließen“; mehrere warten in einer Reihe
+function discover(key,ic,title,sub,d){if(DISC.seen.has(key))return;DISC.seen.add(key);DISC.q.push({ic,title,sub,d:d.clone()});if(!DISC.cur)discNext()}
+function discNext(){const n=DISC.q.shift();DISC.cur=n||null;const e=$('disc');if(!n){e.hidden=true;return}
+  $('discIc').innerHTML=IC[n.ic]||'';$('discT').innerHTML='';const b=document.createElement('b');b.textContent=n.title;const sm=document.createElement('small');sm.textContent=n.sub;$('discT').append(b,sm);
+  e.hidden=false;DISC.t=performance.now()/1000;auSfx('found',n.d)}
+function discTick(t){if(DISC.cur&&t-DISC.t>5)discNext()}
+$('discX').onclick=()=>discNext();
+$('discGo').onclick=()=>{const n=DISC.cur;if(!n)return;const q0=planet.quaternion.clone();planet.quaternion.setFromUnitVectors(n.d,new THREE.Vector3(0,0,1));northUp();
+  CAMGO={a:q0,b:planet.quaternion.clone(),t:0};planet.quaternion.copy(q0);zoomTo(Math.min(distTarget,1.0007));discNext()};
+for(const ev of ['pointerdown','touchend','wheel'])$('disc').addEventListener(ev,e=>e.stopPropagation(),{passive:true});
+let CAMGO=null;function camGoTick(dt){if(!CAMGO)return;CAMGO.t=Math.min(1,CAMGO.t+dt/1.4);const u=CAMGO.t*CAMGO.t*(3-2*CAMGO.t);planet.quaternion.copy(CAMGO.a).slerp(CAMGO.b,u);if(CAMGO.t>=1)CAMGO=null}
+function discSetup(S){const f=faces[faceOf(S.fire,S.ff)];DISC.seen.add('b:'+f.biome);S.fireE=sample(S.ff,S.fire).e;S.peakE=S.fireE+250;
+  for(const q of S.srcs)if(S.fire.distanceTo(q.pos)<SET_R*1.2)DISC.seen.add('f:'+q.typ+(q.gift?'g':''))}
+// Prüfen, was ein Siedler in seinem Sichtkreis neu sieht (wird beim Aufdecken aufgerufen)
+function discCheck(o,S){const fi=faceOf(o.d,o.f),f=faces[fi],R=SET_R*.9,who=o.name;
+  const B=BIOMES[f.biome];if(B&&!f.water)discover('b:'+f.biome,'terrain','Neues Terrain: '+B.n,who+' hat es entdeckt',o.d);
+  if(!DISC.seen.has('meer')&&f.neighbors.some(j=>faces[j].water)){const w=f.neighbors.find(j=>faces[j].water);const d=faces[w].center.clone().normalize();if(d.distanceTo(o.d)<.03)discover('meer','geo','Offenes Wasser: '+(BIOMES[faces[w].biome]?BIOMES[faces[w].biome].n:'Meer'),who+' sieht es am Horizont',o.d)}
+  const e=sample(fi,o.d).e;if(e>S.peakE){S.peakE=e+300;discover('hoch'+Math.round(e/300),'geo','Anhöhe mit Weitblick',who+' steht '+Math.round(e-S.fireE)+' Höhenmeter über dem Lager',o.d)}
+  for(const q of S.srcs)if(q.pos.distanceTo(o.d)<R){const nm={beeren:q.gift?'Busch mit großen Einzelbeeren (unbekannt)':'Beerenbusch',obst:'Obstbaum',pilze:q.gift?'Pilze mit Punkten auf dem Hut (unbekannt)':'Speisepilze',wurzeln:'Wurzelpflanzen (weiße Dolde)'}[q.typ];
+    discover('f:'+q.typ+(q.gift?'g':''),'beere','Neue Nahrungsquelle: '+nm,who+' hat sie gefunden',q.pos)}
+  if(fauna)for(const a of fauna.list){if(!a.d||a.d.distanceTo(o.d)>R*1.3)continue;const nm={deer:'Hirsche',rabbit:'Kaninchen'}[a.type];if(nm)discover('t:'+a.type,'tier','Unbekanntes Tier: '+nm,who+' hat sie beobachtet',a.d)}
+  if(o.d.distanceTo(startFx.pond)<startFx.pr*4)discover('t:duck','tier','Unbekanntes Tier: Enten',who+' hat sie am Tümpel gesehen',startFx.pond);
+  for(const r of startProps.obst)if(r.r>.0008&&r.d.distanceTo(o.d)<R){discover('fels','geo','Riesiger Felsbrocken',who+' hat ihn entdeckt',r.d);break}}
 // ---------- Nacht: Wache, Schlafplätze, Wölfe, Glühwürmchen, Nachwuchs (Entwurf Kap. 9.3/9.4) ----------
 const KIDN=['Ayo','Nuri','Esa','Tilo','Mara','Ivo','Lena','Oki','Sami','Runa','Edo','Pia'];
 function evt(txt,ic){const e=document.getElementById('evt');if(!e)return;e.innerHTML=(IC[ic]||'')+'<span></span>';e.querySelector('span').textContent=txt;e.hidden=false;clearTimeout(evt.t);evt.t=setTimeout(()=>e.hidden=true,9000)}
@@ -2014,7 +2046,7 @@ function nightTick(S,dt,t,tod,day,night,evening){if(!S.wolves)nightSetup(S);
   for(const o of S.list)if(o.kind==='kind'){const age=day-o.born;o.g.scale.setScalar(.0005*(.5+.4*Math.min(1,age/6)));if(age>=6&&!night)growUp(S,o)}
   // Wölfe: nachts am Rand des Lichtkreises; ohne Feuer kommen sie nah heran; am Morgen ziehen sie ab
   const wolfT=tod>.74||tod<.03,Rl=lightR(S),Rw=wolfT?(S.fl>.05?Math.max(.0019,Rl*1.15):.00095):.014;
-  for(const w of S.wolves){w.r+=(Rw+.00025*Math.sin(t*.37+w.k*2)-w.r)*Math.min(1,dt*.22);w.a+=dt*(.035+.012*w.k)*w.dir;w.g.visible=w.r<.012&&S.G.visible;
+  for(const w of S.wolves){w.r+=(Rw+.00025*Math.sin(t*.37+w.k*2)-w.r)*Math.min(1,dt*.22);w.a+=dt*(.035+.012*w.k)*w.dir;w.g.visible=w.r<.012&&S.G.visible;if(w.g.visible)discover('t:wolf','tier','Unbekanntes Tier: Wölfe','Sie streifen nachts ums Feuer',offsetDir(S.fire,S.B,Math.cos(w.a)*w.r,Math.sin(w.a)*w.r));
     if(!w.g.visible)continue;const d=offsetDir(S.fire,S.B,Math.cos(w.a)*w.r,Math.sin(w.a)*w.r),d2=offsetDir(S.fire,S.B,Math.cos(w.a+.02*w.dir)*w.r,Math.sin(w.a+.02*w.dir)*w.r);
     w.ph+=dt*6;w.legs.forEach((p,i)=>p.rotation.x=.35*Math.sin(w.ph+(i%2?Math.PI:0)+(i>1?Math.PI/2:0)));placeAnimal(w,d,d2.sub(d).normalize(),0);
     if(night&&Math.random()<.012*dt*(S.fl>.05?1:3))auSfx('howl',d)}
@@ -2225,7 +2257,7 @@ function loop(){
   let lo=0,hi=t*TILT_MAX;
   if(!pose(hi,t)){lo=0;for(let i=0;i<14;i++){const m=(lo+hi)/2;if(pose(m,t))lo=m;else hi=m}pose(lo,t)}
   tiltNow=camera.userData.th;
-  terrainTick();labelTick();grassTick(Math.min(.05,(performance.now()-lastF)/1000));treeTick(performance.now()/1000);faunaTick(Math.min(.05,(performance.now()-lastF)/1000),performance.now()/1000);settlerTick(Math.min(.05,(performance.now()-lastF)/1000),performance.now()/1000);auTick(Math.min(.05,(performance.now()-lastF)/1000),performance.now()/1000);if(DEBUG)statusTick();orderUiTick(performance.now()/1000);
+  camGoTick(Math.min(.05,(performance.now()-lastF)/1000));discTick(performance.now()/1000);terrainTick();labelTick();grassTick(Math.min(.05,(performance.now()-lastF)/1000));treeTick(performance.now()/1000);faunaTick(Math.min(.05,(performance.now()-lastF)/1000),performance.now()/1000);settlerTick(Math.min(.05,(performance.now()-lastF)/1000),performance.now()/1000);auTick(Math.min(.05,(performance.now()-lastF)/1000),performance.now()/1000);if(DEBUG)statusTick();orderUiTick(performance.now()/1000);
   const nr=Math.max(.0004,(dist-1)*.05);if(Math.abs(camera.near-nr)>1e-5){camera.near=nr;camera.updateProjectionMatrix()}
   tMatS.uniforms.camL.value.copy(camera.position);planet.worldToLocal(tMatS.uniforms.camL.value);tMatS.uniforms.time.value=performance.now()/1000;
   atmo.material.uniforms.alt.value=cloudMat.uniforms.alt.value=dist-1;if(clouds)clouds.visible=dist-1>.3&&view==='biome';fadeTick();shadowPass();
