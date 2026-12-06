@@ -1,6 +1,6 @@
 // ---------- Gras: instanzierte Halme nur nah an der Kamera ----------
 // Halme liegen auf einem festen Raster in der (ebenen) Facette -> beim Verschieben springt nichts.
-const G_R=.014,G_S=.00011,G_MAX=56000,G_ALT=.026, // LOD großzügiger (06.12.): Gras bis 0,026 Höhe, Radius 0,014
+const G_R=.011,G_S=.00011,G_MAX=42000,G_ALT=.019, // Gras darf früh verschwinden (Christian 06.12.)
  G_H=.00042;
 let grass=null,gCenter=new THREE.Vector3(9,9,9),gTime=0;
 const grassMat=new THREE.ShaderMaterial({
@@ -62,7 +62,7 @@ function grassTick(dt){
 }
 
 // ---------- Bäume: instanziert nur nah an der Kamera, weiter weg übernimmt das Kronendach im Terrain-Shader ----------
-const T_R=.024,T_S=.00042,T_ALT=.05,T_H=.0011,T_MAX=20000; // Bäume bis 0,05 Höhe, Radius 0,024; Detailbäume bleiben im alten Nahbereich (T_HI)
+const T_R=.034,T_S=.00042,T_ALT=.085,T_H=.0011,T_MAX=30000; // Bäume/Büsche bis 0,085 Höhe, Radius 0,034; Detailbäume bleiben im alten Nahbereich (T_HI)
 let trees=[],tCenter=new THREE.Vector3(9,9,9),treeInfo={n:0,ms:0};
 const treeMat=new THREE.ShaderMaterial({
   uniforms:{grow:{value:1},time:{value:0},sunL:tMatS.uniforms.sunL,camL:tMatS.uniforms.camL,cenL:{value:new THREE.Vector3()},R:{value:T_R},haze:tMatS.uniforms.haze,...SHU},
@@ -233,7 +233,7 @@ function buildTrees(C){
 }
 function treeTick(t){
   if(!startProps&&coarse){ensureProps();if(startProps)tCenter.set(9,9,9)} // Bäume neu bauen, damit die Startgebiet-Bäume dabei sind
-  if(rocks){const a=dist-1;rocks.visible=a<.07&&view==='biome';flowers.visible=a<G_ALT&&view==='biome'}
+  if(rocks){const a=dist-1;rocks.visible=a<.11&&view==='biome';flowers.visible=a<G_ALT&&view==='biome'}
   const on=terrainOn&&coarse&&(dist-1)<T_ALT&&view==='biome';
   const gr=on?Math.min(1,Math.max(0,(T_ALT-(dist-1))/(T_ALT*.35))):0;tMatS.uniforms.tGrow.value=gr;
   if(!on){for(const m of trees)m.visible=false;return}
