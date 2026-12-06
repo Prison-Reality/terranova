@@ -24,8 +24,12 @@ function walkable(d,fid,eFrom,step){if(blocked(d))return false;const s=sample(fi
 function makeSettlers(){
   const F=startFx,B=F.B;fmReset(F.c,B);let h=(seed*69069+startFace*31337)>>>0;const rnd=()=>(h=Math.imul(h^h>>>15,2246822507)>>>0,h/4294967296);
   // Feuerplatz: nahe der Startmitte, trocken und flach
-  let fire=F.c.clone(),ff=startFace;for(let k=0;k<120;k++){const a=rnd()*6.283,r=.0006+k*.0001,d=offsetDir(F.c,B,Math.cos(a)*r,Math.sin(a)*r),fi=faceOf(d,startFace);
-    if(walkable(d,fi,null,1)&&d.distanceTo(F.pond)>F.pr*2.5&&Math.abs(streamDist(d))>.0012&&!startProps.occ.some(q=>q.distanceTo(d)<.0011)){fire=d;ff=fi;break}}
+  // erst streng: rundum (Sitz- und Schlafplätze) trocken und begehbar, mit Abstand zu Tümpel, Bach und Meer
+  const dry=(d,r)=>{const fi=faceOf(d,startFace);if(!walkable(d,fi,null,1)||wetAt(d,{}))return false;if(!r)return true;for(let i=0;i<12;i++){const q=offsetDir(d,B,Math.cos(i*.5236)*r,Math.sin(i*.5236)*r);if(!walkable(q,faceOf(q,fi),null,1)||wetAt(q,{}))return false}return true};
+  let fire=null,ff=startFace;for(let k=0;k<200&&!fire;k++){const a=rnd()*6.283,r=.0006+k*.00008,d=offsetDir(F.c,B,Math.cos(a)*r,Math.sin(a)*r);
+    if(d.distanceTo(F.pond)>F.pr*2.8&&Math.abs(streamDist(d))>.0016&&!startProps.occ.some(q=>q.distanceTo(d)<.0011)&&dry(d,.0012)&&dry(d,.0018)){fire=d;ff=faceOf(d,startFace)}}
+  if(!fire){fire=F.c.clone();for(let k=0;k<120;k++){const a=rnd()*6.283,r=.0006+k*.0001,d=offsetDir(F.c,B,Math.cos(a)*r,Math.sin(a)*r),fi=faceOf(d,startFace);
+    if(walkable(d,fi,null,1)&&d.distanceTo(F.pond)>F.pr*2.5&&Math.abs(streamDist(d))>.0012&&!startProps.occ.some(q=>q.distanceTo(d)<.0011)){fire=d;ff=fi;break}}}
   const G=new THREE.Group();planet.add(G);
   const S=.0005,mk=(geo,p,mat)=>{const m=new THREE.Mesh(geo,mat||animMat);m.frustumCulled=false;p.add(m);return m};
   // Lagerfeuer: Steinring, gekreuzte Scheite, Flammen
@@ -61,7 +65,8 @@ function makeSettlers(){
     const bag=mk(partsGeo([[.26,.3,.2,0,0,0,'#7a5a3a'],[.2,.07,.16,0,.16,0,'#5a3e26'],[.03,.32,.03,.07,.24,0,'#4a3220']]),torso);bag.position.set(.3,-.02,.1);bag.visible=false;
     return {g,body,limbs,bundle:bu,bag,stuck:0,last:null,tgt:null,h:B[0].clone(),f:ff,ph:rnd()*6,vs:.9+.22*rnd(),lean:.03+.08*rnd(),armA:.17+.1*rnd(),bob:.04+.015*rnd(),strA:.42+.12*rnd()}};
   for(let i=0;i<5;i++){const o=build(SEX[i],['#3a2a1c','#6a5030','#2a2018','#7a5a38','#4a3020'][i],tun[i]);o.g.scale.setScalar(S*(.92+.12*rnd()));const a=i/5*6.283;
-    list.push(Object.assign(o,{d:offsetDir(fire,B,Math.cos(a)*.0006,Math.sin(a)*.0006),st:'idle',tm:1+i*.8,seat:a,sex:SEX[i],name:NAMES[i],kind:'adult'}))}
+    let sp=null;for(let k=0;k<60&&!sp;k++){const aa=a+(k%2?1:-1)*Math.ceil(k/2)*.21,rr=.0006+Math.floor(k/12)*.0002,c=offsetDir(fire,B,Math.cos(aa)*rr,Math.sin(aa)*rr);if(dry(c)&&list.every(q=>q.d.distanceTo(c)>.0003))sp=c} /* einzeln, trocken, mit Abstand */
+    list.push(Object.assign(o,{d:sp||offsetDir(fire,B,Math.cos(a)*.0006,Math.sin(a)*.0006),st:'idle',tm:1+i*.8,seat:a,sex:SEX[i],name:NAMES[i],kind:'adult'}))}
   let pile=null;for(let k=0;k<16&&!pile;k++){const a=k/16*6.283+.4,d=offsetDir(fire,B,Math.cos(a)*.0014,Math.sin(a)*.0014);if(walkable(d,faceOf(d,ff),null,1)&&(k>=12||!startProps.occ.some(q=>q.distanceTo(d)<.0007)))pile=d}
   pile=pile||offsetDir(fire,B,.0014,0);const pg=new THREE.Group();G.add(pg);const logs=[];
   for(let l=0,n=0;l<4;l++)for(let j=0;j<4-l;j++,n++){const m=mk(partsGeo([[.17,.17,1.0,0,0,0,n%3?'#6a4a30':'#7a5636']]),pg);m.position.set((j-(3-l)/2)*.19,.09+l*.15,0);m.visible=false;logs.push(m)}
@@ -85,6 +90,7 @@ function settlerTick(dt,t){
   const flT=S.fuel>0?Math.min(1.15,.35+S.fuel/4):0;nightTick(S,dt,t,tod,day,night,evening);S.fl+=(flT-S.fl)*Math.min(1,dt*.8);
   S.flames.forEach((m,i)=>{m.visible=S.fl>.03;m.scale.set(.6+.4*S.fl,S.fl*(1-.1*i),.6+.4*S.fl)});
   const lc=Math.min(S.logs.length,Math.ceil(S.wood/2));S.logs.forEach((m,i)=>m.visible=i<lc);
+  sepTick(S,dt);
   for(const o of settlers.list){o.tm-=dt;let moving=false;if(o.dur==null)needInit(o,S);
     o.hun=Math.min(100,o.hun+dt*(night?NIGHT_FF:1)*50/DAY*(o.st==='sleep'?.5:1)*(o.kind==='kind'?.7:1)); // Hunger: ca. 100 in 2 Spieltagen
     needTick(o,S,dt,night);const hf=hunF(o);
@@ -188,3 +194,9 @@ function settlerTick(dt,t){
   if(fmDirty&&t-fmLast>.25){fogTex.needsUpdate=true;fmDirty=0;fmLast=t}
   if(mdDirty&&t-mdLast>2){mdDirty=false;mdLast=t;updateMaxD()}
 }
+
+// Ausweichen: Siedler, die sich zu nahe kommen, schieben sich sanft auseinander (nicht beim Schlafen, Sitzen oder Kuscheln)
+function sepTick(S,dt){const L=S.list,R=.00022,free=o=>!(o.st==='sleep'||o.st==='sit'||o.st==='nap'||o.leap);
+  for(let i=0;i<L.length;i++)for(let k=i+1;k<L.length;k++){const a=L[i],b=L[k];if(!free(a)&&!free(b))continue;const v=a.d.clone().sub(b.d),dd=v.length();if(dd>=R)continue;
+    if(dd<1e-9)v.copy(S.B[0]).applyAxisAngle(a.d,i*1.3+k);v.addScaledVector(a.d,-v.dot(a.d)).normalize();const push=Math.min(R-dd,.0004*dt)*(free(a)&&free(b)?.5:1);
+    for(const [o,sg] of [[a,1],[b,-1]]){if(!free(o))continue;const n=o.d.clone().addScaledVector(v,sg*push).normalize();if(walkable(n,faceOf(n,o.f),null,push))o.d.copy(n)}}}
