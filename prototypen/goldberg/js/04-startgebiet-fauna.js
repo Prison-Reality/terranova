@@ -171,7 +171,7 @@ function moveAnimal(o,len,maxJump){if(o.leap)return;const ahead=o.d.clone().addS
 function leapTick(o,dt){const L=o.leap;L.t+=dt;const u=Math.min(1,L.t/L.dur);o.d.copy(L.from).lerp(L.to,u).normalize();const lift=4*L.H*u*(1-u);if(u>=1)o.leap=null;return {u,lift}}
 function faunaTick(dt,t){
   if(!fauna){if(startProps&&startFx)fauna=makeFauna();else return}
-  const a=dist-1,on=a<.03&&view==='biome';fauna.G.visible=on;if(!on)return;const F=startFx;
+  const a=dist-1,on=a<.085&&view==='biome';fauna.G.visible=on;if(!on)return;const F=startFx;
   // Bedrohungen: Siedler und Lagerfeuer. threat(d) liefert Abstand zur nächsten (Feuer zählt etwas schwächer) und Fluchtrichtung
   const TH=[];if(settlers){for(const q of settlers.list)TH.push([q.d,1]);TH.push([settlers.fire,.75])}
   const threat=d=>{let m=9,away=null;for(const [p,k] of TH){const r=d.distanceTo(p)/k;if(r<m){m=r;away=d.clone().sub(p)}}if(away){away.addScaledVector(d,-away.dot(d));if(away.lengthSq()<1e-16)away.copy(F.B[0]);away.normalize()}return {r:m,away}};
@@ -213,4 +213,5 @@ function faunaTick(dt,t){
       o.d=d;placeAnimal(o,d,h,-.00003+Math.sin(t*1.3+o.ph)*.000006);o.g.visible=exploredJS(d)}
     else if(o.type==='bird')birdTick(o,dt,t);
   }
+  if(a>.04)for(const o of fauna.list)if(o.type!=='deer')o.g.visible=false; /* kleine Tiere nur nah, große länger */
 }
