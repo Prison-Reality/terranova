@@ -1203,7 +1203,9 @@ function ensureProps(){
   // Blumen in Flecken
   for(let pch=0;pch<48;pch++){const [cx,cy]=disc(R0),col=Math.floor(rnd()*4),n=40+Math.floor(rnd()*60);
     for(let i=0;i<n;i++){const P=place(cx+(rnd()-.5)*.0011,cy+(rnd()-.5)*.0011,3);if(!P)continue;fl.push({d:P.d,e:P.s.e,m:[rnd()*6.283,G_H*(.7+.5*rnd()),col+.5,rnd()]})}}
-  startProps={trees,occ:[...trees.map(o=>o.d),...rk.map(o=>o.d),...fl.map(o=>o.d)]};
+  startProps={trees,occ:[...trees.map(o=>o.d),...rk.map(o=>o.d),...fl.map(o=>o.d)],
+    // Hindernisse für Siedler: Steine (Radius = Größe), Baumstämme und Büsche
+    obst:[...rk.filter(o=>o.m[1]>.0003).map(o=>({d:o.d,r:o.m[1]*.95+.00012})),...trees.filter(o=>o.k<=1).map(o=>({d:o.d,r:.00016})),...trees.filter(o=>o.k===7).map(o=>({d:o.d,r:o.m[1]*.35}))]};
   const mk=(list,geo,mat,lift)=>{const P=[],M=[];for(const o of list){const q=o.d.clone().multiplyScalar(scaleOf(Math.max(0,o.e))+lift);P.push(q.x,q.y,q.z);M.push(...o.m)}
     geo.setAttribute('iPos',new THREE.InstancedBufferAttribute(new Float32Array(P),3));geo.setAttribute('iP',new THREE.InstancedBufferAttribute(new Float32Array(M),4));geo.instanceCount=list.length;
     const m=new THREE.Mesh(geo,mat);m.frustumCulled=false;planet.add(m);return m};
@@ -1386,7 +1388,8 @@ function fmPaint(d,r){const [u,v]=fmUV(d),cx=u*FM_N,cy=v*FM_N,R=r*1.15/(2*FM_S)*
   fmDirty=1;if(!trail.some(p=>p.d.distanceTo(d)<r*.8)){trail.push({d:d.clone(),r});mdDirty=true}}
 function fmReset(c,B){fogMask.fill(0);fogTex.needsUpdate=true;trail=[];SHU.fogC.value.copy(c);SHU.fogU.value.copy(B[0]);SHU.fogV.value.copy(B[1]);SHU.fogS.value=FM_S}
 function faceOf(d,hint){let f=hint,best=faces[f].center.dot(d);for(let it=0;it<20;it++){let nf=f;for(const j of faces[f].neighbors){const v=faces[j].center.dot(d);if(v>best){best=v;nf=j}}if(nf===f)break;f=nf}return f}
-function walkable(d,fid,eFrom,step){const s=sample(fid,d);if(s.e<1)return false;if(s.ft>.05&&Math.abs(s.rvf)<.07)return false;if(eFrom!==null&&Math.abs(s.e-eFrom)/step>SET_SLOPE)return false;return true}
+function blocked(d){const O=startProps&&startProps.obst;if(O)for(const q of O)if(d.distanceTo(q.d)<q.r)return true;return false}
+function walkable(d,fid,eFrom,step){if(blocked(d))return false;const s=sample(fid,d);if(s.e<1)return false;if(s.ft>.05&&Math.abs(s.rvf)<.07)return false;if(eFrom!==null&&Math.abs(s.e-eFrom)/step>SET_SLOPE)return false;return true}
 function makeSettlers(){
   const F=startFx,B=F.B;fmReset(F.c,B);let h=(seed*69069+startFace*31337)>>>0;const rnd=()=>(h=Math.imul(h^h>>>15,2246822507)>>>0,h/4294967296);
   // Feuerplatz: nahe der Startmitte, trocken und flach
@@ -1471,7 +1474,7 @@ function settlerTick(dt,t){
     const jm=o.st==='job'&&o.job&&(o.job.ph==='gehen'||o.job.ph==='tragen'),carry=o.job&&o.job.load>0?o.job.a.tempo:1;
     if(o.st==='walk'||o.st==='home'||jm){
       const dd=o.d.distanceTo(o.tgt);
-      if(dd<(jm?.00022:.0003)||o.st==='walk'&&o.tm<=0){if(o.st==='home'){o.st=o.want||'sit'}else if(jm){o.job.arrived=true}else{o.st='idle';o.tm=2+Math.random()*5}}
+      if(dd<(jm?.00022:.0003)||o.st==='walk'&&o.tm<=0||dd<.0007&&o.stuck>2){if(o.st==='home'){o.st=o.want||'sit'}else if(jm){o.job.arrived=true}else{o.st='idle';o.tm=2+Math.random()*5}}
       else if(o.jump){ // Sprung über den Bach: Absprung, Flugbahn, Landung
         const J=o.jump;J.t+=dt;const u=Math.min(1,J.t/J.dur);o.d.copy(J.from).lerp(J.to,Math.min(1,Math.max(0,(u-.18)/.64))).normalize();moving=true;
         if(u>=1){o.f=faceOf(o.d,o.f);o.jump=null;o.jcool=1.2}}
@@ -2037,7 +2040,7 @@ function loop(){
   renderer.render(scene,camera);requestAnimationFrame(loop);
 }
 build();loop();
-window.__dbg=()=>[gS,dist,camera.position.toArray(),groundTarget()];window.__gb={get sfx(){return startFx},get rk(){return rocks},get props(){return [rocks&&rocks.geometry.instanceCount,flowers&&flowers.geometry.instanceCount,startProps&&startProps.trees.length]},get grass(){return grassInfo},get trees(){return treeInfo},get fauna(){return fauna},get settlers(){return settlers},get cam(){return camera},AU,ACTIONS,auTick,auBiomes,ftick:faunaTick,stick:settlerTick,walkable,faceOf,get tris(){return trees.map(m=>[m.geometry.index.count/3,m.geometry.instanceCount])},focus:id=>{planet.quaternion.setFromUnitVectors(faces[id].center,new THREE.Vector3(0,0,1));northUp()},eAt:(id,x,y,z)=>sample(id,new THREE.Vector3(x,y,z).normalize()).e,smp:(id,x,y,z)=>({...sample(id,new THREE.Vector3(x,y,z).normalize())}),focusV:(x,y,z)=>{planet.quaternion.setFromUnitVectors(new THREE.Vector3(x,y,z).normalize(),new THREE.Vector3(0,0,1));northUp()},q:()=>planet.quaternion.toArray().map(v=>v.toFixed(6)).join(),tileMs:()=>{const t0=performance.now();for(let i=0;i<5;i++)tileData(i,32);return (performance.now()-t0)/5},dbg:()=>{let mx=0;for(const f of faces.slice(0,300))for(const g of f.neighbors){const A=f.corners[0];for(let t=0;t<=10;t++){const d=A.clone().normalize();const e1=sample(f.id,d).e,e2=sample(g,d).e;mx=Math.max(mx,Math.abs(e1-e2))}}return [mx,kR]},get terrain(){return {on:terrainOn,tiles:tiles.size}},zoomTo,get dt(){return distTarget},get tilt(){return tiltNow*180/Math.PI},get faces(){return faces},pick,get selected(){return selected}};
+window.__dbg=()=>[gS,dist,camera.position.toArray(),groundTarget()];window.__gb={get sfx(){return startFx},get rk(){return rocks},get props(){return [rocks&&rocks.geometry.instanceCount,flowers&&flowers.geometry.instanceCount,startProps&&startProps.trees.length]},get grass(){return grassInfo},get trees(){return treeInfo},get fauna(){return fauna},get settlers(){return settlers},blocked,get cam(){return camera},AU,ACTIONS,auTick,auBiomes,ftick:faunaTick,stick:settlerTick,walkable,faceOf,get tris(){return trees.map(m=>[m.geometry.index.count/3,m.geometry.instanceCount])},focus:id=>{planet.quaternion.setFromUnitVectors(faces[id].center,new THREE.Vector3(0,0,1));northUp()},eAt:(id,x,y,z)=>sample(id,new THREE.Vector3(x,y,z).normalize()).e,smp:(id,x,y,z)=>({...sample(id,new THREE.Vector3(x,y,z).normalize())}),focusV:(x,y,z)=>{planet.quaternion.setFromUnitVectors(new THREE.Vector3(x,y,z).normalize(),new THREE.Vector3(0,0,1));northUp()},q:()=>planet.quaternion.toArray().map(v=>v.toFixed(6)).join(),tileMs:()=>{const t0=performance.now();for(let i=0;i<5;i++)tileData(i,32);return (performance.now()-t0)/5},dbg:()=>{let mx=0;for(const f of faces.slice(0,300))for(const g of f.neighbors){const A=f.corners[0];for(let t=0;t<=10;t++){const d=A.clone().normalize();const e1=sample(f.id,d).e,e2=sample(g,d).e;mx=Math.max(mx,Math.abs(e1-e2))}}return [mx,kR]},get terrain(){return {on:terrainOn,tiles:tiles.size}},zoomTo,get dt(){return distTarget},get tilt(){return tiltNow*180/Math.PI},get faces(){return faces},pick,get selected(){return selected}};
 }
 </script>
 </body>
