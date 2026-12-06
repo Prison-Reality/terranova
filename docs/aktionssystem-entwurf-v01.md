@@ -497,10 +497,10 @@ Jeder Schritt ist ein PR auf einem `claude/`-Branch mit Screenshots, nach Freiga
 | **S3** | **Schritte und Tierlaute** aus CC0, Quellenliste | Schritte passen zum Gangzyklus, Hirsche und Enten sind hörbar |
 | **S4** | Bedürfnis Hunger + **Beeren sammeln** + Essen am Abend | Büsche werden leer gepflückt, Siedler essen am Feuer |
 | **S5** | Bedürfnis Durst + **Trinken**; danach Entdeckung Behälter + **Wasser holen** | Siedler gehen zum Bach trinken, später mit Beutel |
-| **S7** | **Nacht**: Tag-Nacht-Licht, Lichtkreis, Wache am Feuer, Wölfe, Kuscheln, Nachwuchs als Ereignis | Feuer ausgehen lassen hat Folgen, die Gruppe wächst |
+| **S7** ✓ | **Nacht**: Tag-Nacht-Licht, Lichtkreis, Wache am Feuer, Wölfe, Kuscheln, Nachwuchs als Ereignis | Feuer ausgehen lassen hat Folgen, die Gruppe wächst |
 | **S6** | Schlichtes **Klappbuch** (WER/TUT/WAS-WO, NICHT) und Antippen von Siedlern mit Statustext | Spieler kann „Kael sammelt Feuerholz am Waldrand“ erteilen |
 
-S1 und S2 kamen zusammen in einem PR, damit die erste Aktion gleich mit Ton erscheint. Reihenfolge danach: S3, S4, S5, S7, S6.
+S6a (Klappbuch, erste Stufe) und S7 (Nacht) sind umgesetzt. Abweichung: Das Feuer hat eigene Glut, der Holzstapel ist Vorrat; die Aktion „Feuer nachlegen“ (Stapel → Feuer) nutzt denselben Ablauf wie Feuerholz. S1 und S2 kamen zusammen in einem PR, damit die erste Aktion gleich mit Ton erscheint. Reihenfolge danach: S3, S4, S5, S7, S6.
 
 ---
 

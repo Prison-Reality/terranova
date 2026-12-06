@@ -35,6 +35,8 @@ body.clean .bar,body.clean .info,body.clean .legend{display:none!important}
 .snd{position:fixed;right:max(12px,env(safe-area-inset-right));top:max(12px,env(safe-area-inset-top));z-index:5;min-height:44px;display:flex;align-items:center;gap:8px;padding:0 14px 0 10px;font:600 14px/1 system-ui,sans-serif;color:#f4f1ea;background:rgba(20,22,26,.55);border:1px solid rgba(255,255,255,.25);border-radius:22px;backdrop-filter:blur(8px);-webkit-backdrop-filter:blur(8px);cursor:pointer}
 .snd:focus-visible{outline:2px solid #fff;outline-offset:2px}
 body.clean .snd{display:none}
+.evt{position:fixed;left:50%;transform:translateX(-50%);top:max(14px,env(safe-area-inset-top));z-index:7;display:flex;align-items:center;gap:10px;max-width:calc(100% - 24px);padding:10px 16px;background:rgba(18,20,24,.86);color:#f4f1ea;border:1px solid rgba(255,255,255,.3);border-radius:16px;font:600 15px/1.3 system-ui,sans-serif}
+.evt[hidden]{display:none}.evt svg{flex:none}
 .kb{position:fixed;left:50%;transform:translateX(-50%);bottom:max(10px,env(safe-area-inset-bottom));width:min(760px,calc(100% - 20px));z-index:6;background:rgba(18,20,24,.86);color:#f4f1ea;border:1px solid rgba(255,255,255,.22);border-radius:18px;padding:12px;font:15px/1.3 system-ui,sans-serif;backdrop-filter:blur(10px);-webkit-backdrop-filter:blur(10px)}
 .kb[hidden],.kbhint[hidden],.kblbl[hidden]{display:none}
 .kb-cols{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:10px}
@@ -81,6 +83,7 @@ body:not(.clean) .snd{top:auto;bottom:max(12px,env(safe-area-inset-bottom));righ
 </div>
 <div id="kbHint" class="kbhint" hidden><span id="kbHintT">Tippe auf das Ziel</span><button id="kbHintX" class="kb-b">✗ Abbrechen</button></div>
 <div id="kbLbl" class="kblbl" hidden></div>
+<div id="evt" class="evt" hidden role="status" aria-live="polite"></div>
 <div class="info" id="info"><b>Wird geladen …</b></div>
 <div class="legend" id="legend"></div>
 <script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
@@ -1403,28 +1406,27 @@ function makeSettlers(){
   const fireO={g:fg};fg.scale.setScalar(S*1.5);placeAnimal(fireO,fire,B[0].clone(),0);
   const skin='#c89a76',tun=['#8a5a3a','#6e7a4a','#7a4a4a','#5a6070','#9a7a4a'];
   const list=[];
-  for(let i=0;i<5;i++){const g=new THREE.Group();G.add(g);const body=new THREE.Group();body.position.y=.95;g.add(body);
-    // Becken (body) trägt Beine und Oberkörper; Oberkörper trägt Arme und Kopf
+  // Figur bauen (auch für Kinder): Becken (body) trägt Beine und Oberkörper; Oberkörper trägt Arme und Kopf
+  // Geschlecht an der Form erkennbar: Frauen mit langem Haar (Zopf über den Rücken) und Rock bis zum Knie, Männer breitschultrig mit Bart und kurzem Haar
+  const build=(sex,hair,tc,kid)=>{const g=new THREE.Group();G.add(g);const body=new THREE.Group();body.position.y=.95;g.add(body);
     mk(partsGeo([[.42,.2,.28,0,.02,0,'#5a4430']]),body);const torso=new THREE.Group();torso.position.y=.08;body.add(torso);
-    // Geschlecht an der Form erkennbar: Frauen mit langem Haar (Zopf über den Rücken) und Rock bis zum Knie, Männer breitschultrig mit Bart und kurzem Haar
-    const sex=SEX[i],hair=['#3a2a1c','#6a5030','#2a2018','#7a5a38','#4a3020'][i];
-    if(sex==='w')mk(partsGeo([[.5,.36,.4,0,-.14,0,tun[i]]]),body); // Rock
-    mk(partsGeo(sex==='m'?[[.46,.58,.28,0,.24,0,tun[i]],[.13,.1,.13,0,.55,0,skin]]:[[.36,.56,.25,0,.25,0,tun[i]],[.11,.1,.11,0,.55,0,skin]]),torso);const head=new THREE.Group();head.position.y=.6;torso.add(head);
-    mk(partsGeo(sex==='m'?[[.24,.28,.24,0,.12,.02,skin],[.26,.1,.26,0,.25,-.02,hair],[.07,.06,.06,0,.1,.15,'#b88a66'],[.2,.14,.1,0,-.0,.12,hair]]
+    if(sex==='w'&&!kid)mk(partsGeo([[.5,.36,.4,0,-.14,0,tc]]),body); // Rock
+    mk(partsGeo(sex==='m'?[[.46,.58,.28,0,.24,0,tc],[.13,.1,.13,0,.55,0,skin]]:[[.36,.56,.25,0,.25,0,tc],[.11,.1,.11,0,.55,0,skin]]),torso);const head=new THREE.Group();head.position.y=.6;torso.add(head);
+    mk(partsGeo(kid?[[.3,.34,.3,0,.14,.02,skin],[.32,.14,.32,0,.29,-.02,hair],[.07,.06,.06,0,.12,.17,'#b88a66']] // Kind: großer Kopf, kein Bart, kurzes Haar
+      :sex==='m'?[[.24,.28,.24,0,.12,.02,skin],[.26,.1,.26,0,.25,-.02,hair],[.07,.06,.06,0,.1,.15,'#b88a66'],[.2,.14,.1,0,-.0,.12,hair]]
       :[[.22,.27,.22,0,.12,.02,skin],[.27,.14,.28,0,.24,-.03,hair],[.2,.4,.1,0,.02,-.12,hair],[.1,.24,.08,0,-.24,-.13,hair],[.06,.05,.05,0,.1,.14,'#b88a66']]),head);
     // Gelenkkette: Hüfte -> Knie -> Fuß, Schulter -> Ellbogen -> Hand
     const joint=(par,x,y,len,w,col,lower,lw,lcol,foot)=>{const p=new THREE.Group();p.position.set(x,y,0);par.add(p);mk(partsGeo([[w,len+.04,w*1.05,0,-len/2,0,col]]),p);
       const q=new THREE.Group();q.position.y=-len;p.add(q);mk(partsGeo([[lw,lower,lw,0,-lower/2,0,lcol]]),q);
       if(!foot){const wr=new THREE.Group();wr.position.y=-lower;q.add(wr);mk(partsGeo([[lw*1.1,.12,lw*1.25,0,-.05,0,skin]]),wr);return [p,q,wr]} /* Handgelenk */const an=new THREE.Group();an.position.y=-lower;q.add(an);mk(partsGeo([[lw*1.05,.07,.26,0,-.02,.07,'#3a2a1c']]),an);return [p,q,an]}; // Sprunggelenk: Fuß rollt ab
     const legL=joint(body,.11,0,.46,.17,'#5a4430',.45,.13,'#4e3a28',true),legR=joint(body,-.11,0,.46,.17,'#5a4430',.45,.13,'#4e3a28',true);
-    const armL=joint(torso,.26,.47,.3,.12,tun[i],.27,.1,skin,false),armR=joint(torso,-.26,.47,.3,.12,tun[i],.27,.1,skin,false);
+    const armL=joint(torso,.26,.47,.3,.12,tc,.27,.1,skin,false),armR=joint(torso,-.26,.47,.3,.12,tc,.27,.1,skin,false);
     const limbs={legL,legR,armL,armR,torso,head};
-    g.scale.setScalar(S*(.92+.12*rnd()));const a=i/5*6.283;
-    list.push({g,body,limbs,d:offsetDir(fire,B,Math.cos(a)*.0006,Math.sin(a)*.0006),h:B[0].clone(),f:ff,st:'idle',tm:1+i*.8,tgt:null,stuck:0,ph:rnd()*6,seat:a,last:null,
-      // individuelle Unterschiede: Tempo, Vorneigung, Armschwung, Federn, Schrittweite
-      sex:SEX[i],name:NAMES[i],vs:.9+.22*rnd(),lean:.03+.08*rnd(),armA:.17+.1*rnd(),bob:.04+.015*rnd(),strA:.42+.12*rnd()})}
-  // Lastmodell (Holzbündel unter dem linken Arm), Holzstapel neben dem Feuer, Totholz unter den Bäumen
-  for(const o of list){const b=mk(partsGeo([[.09,.09,.85,0,0,0,'#6a4a30'],[.08,.08,.78,.08,.05,.03,'#5a3e26'],[.09,.09,.8,-.05,.07,-.04,'#7a5a3a'],[.07,.07,.7,.02,-.06,.02,'#4e3620']]),o.limbs.torso);b.position.set(.3,.22,.06);b.visible=false;o.bundle=b}
+    // Lastmodell (Holzbündel unter dem linken Arm)
+    const bu=mk(partsGeo([[.09,.09,.85,0,0,0,'#6a4a30'],[.08,.08,.78,.08,.05,.03,'#5a3e26'],[.09,.09,.8,-.05,.07,-.04,'#7a5a3a'],[.07,.07,.7,.02,-.06,.02,'#4e3620']]),torso);bu.position.set(.3,.22,.06);bu.visible=false;
+    return {g,body,limbs,bundle:bu,stuck:0,last:null,tgt:null,h:B[0].clone(),f:ff,ph:rnd()*6,vs:.9+.22*rnd(),lean:.03+.08*rnd(),armA:.17+.1*rnd(),bob:.04+.015*rnd(),strA:.42+.12*rnd()}};
+  for(let i=0;i<5;i++){const o=build(SEX[i],['#3a2a1c','#6a5030','#2a2018','#7a5a38','#4a3020'][i],tun[i]);o.g.scale.setScalar(S*(.92+.12*rnd()));const a=i/5*6.283;
+    list.push(Object.assign(o,{d:offsetDir(fire,B,Math.cos(a)*.0006,Math.sin(a)*.0006),st:'idle',tm:1+i*.8,seat:a,sex:SEX[i],name:NAMES[i],kind:'adult'}))}
   let pile=null;for(let k=0;k<16&&!pile;k++){const a=k/16*6.283+.4,d=offsetDir(fire,B,Math.cos(a)*.0014,Math.sin(a)*.0014);if(walkable(d,faceOf(d,ff),null,1)&&(k>=12||!startProps.occ.some(q=>q.distanceTo(d)<.0007)))pile=d}
   pile=pile||offsetDir(fire,B,.0014,0);const pg=new THREE.Group();G.add(pg);const logs=[];
   for(let l=0,n=0;l<4;l++)for(let j=0;j<4-l;j++,n++){const m=mk(partsGeo([[.17,.17,1.0,0,0,0,n%3?'#6a4a30':'#7a5636']]),pg);m.position.set((j-(3-l)/2)*.19,.09+l*.15,0);m.visible=false;logs.push(m)}
@@ -1432,8 +1434,8 @@ function makeSettlers(){
   const dead=[];for(const tr of startProps.trees){if(tr.k>1||tr.d.distanceTo(fire)>.05)continue;
     const a=rnd()*6.283,sp=offsetDir(tr.d,B,Math.cos(a)*.0006,Math.sin(a)*.0006),stand=offsetDir(tr.d,B,Math.cos(a)*.00088,Math.sin(a)*.00088);if(!walkable(stand,faceOf(stand,ff),null,1))continue;
     const g=new THREE.Group();G.add(g);const sticks=[];for(let j=0;j<4;j++){const m=mk(partsGeo([[.07,.07,.75,0,.04,0,j%2?'#5e4430':'#6e5236']]),g);m.position.set((j-1.5)*.16,0,(rnd()-.5)*.2);m.rotation.y=(rnd()-.5)*1.2;sticks.push(m)}
-    g.scale.setScalar(S);placeAnimal({g},sp,B[0].clone().applyAxisAngle(sp,a),0);const max=2+Math.floor(rnd()*3);dead.push({tree:tr,pos:sp,stand,n:max,max,sticks,resv:null,bad:-99})}
-  return {G,fire,ff,fg,list,t0:performance.now()/1000,day:0,clock:0,flames,fl:1,wood:8,pile,logs,dead};
+    g.scale.setScalar(S);placeAnimal({g},sp,B[0].clone().applyAxisAngle(sp,a),0);const max=3+Math.floor(rnd()*3);dead.push({tree:tr,pos:sp,stand,n:max,max,sticks,resv:null,bad:-99})}
+  return {G,fire,ff,fg,list,t0:performance.now()/1000,day:0,clock:0,flames,fl:1,wood:8,fuel:3,pile,logs,dead,build,B,tun,rnd};
 }
 function settlerTick(dt,t){
   if(!settlers){if(startProps&&startFx)settlers=makeSettlers();else return}
@@ -1442,29 +1444,34 @@ function settlerTick(dt,t){
   const S=settlers,tod0=(S.clock/DAY+.08)%1;S.clock+=dt*(tod0>.75?NIGHT_FF:1);
   const tod=(S.clock/DAY+.08)%1,day=Math.floor(S.clock/DAY+.08),night=tod>.75,evening=tod>.66&&!night;
   const range=Math.min(.05,.012+.007*day);
-  if(day!==S.day){S.day=day;for(const q of S.dead){q.n=Math.min(q.max,q.n+1);q.sticks.forEach((m,i)=>m.visible=i<q.n)}} // Totholz wächst nach
+  if(day!==S.day){S.day=day;for(const q of S.dead){q.n=Math.min(q.max,q.n+2);q.sticks.forEach((m,i)=>m.visible=i<q.n)}} // Totholz wächst nach
   // Feuer verbrennt Holz (tags glimmend 0,5 je Spielstunde, nachts 2); ohne Holz geht es aus. Flammenhöhe folgt dem Vorrat
-  const hr=DAY/24;S.wood=Math.max(0,S.wood-dt*(night?NIGHT_FF:1)*(night?2:.5)/hr);
-  const flT=S.wood>0?Math.min(1.15,.4+S.wood/14):0;S.fl+=(flT-S.fl)*Math.min(1,dt*.8);
+  const hr=DAY/24;S.fuel=Math.max(0,S.fuel-dt*(night?NIGHT_FF:1)*(night?1.2:.4)/hr);
+  const flT=S.fuel>0?Math.min(1.15,.35+S.fuel/4):0;nightTick(S,dt,t,tod,day,night,evening);S.fl+=(flT-S.fl)*Math.min(1,dt*.8);
   S.flames.forEach((m,i)=>{m.visible=S.fl>.03;m.scale.set(.6+.4*S.fl,S.fl*(1-.1*i),.6+.4*S.fl)});
   const lc=Math.min(S.logs.length,Math.ceil(S.wood/2));S.logs.forEach((m,i)=>m.visible=i<lc);
   for(const o of settlers.list){o.tm-=dt;let moving=false;
     const seat=offsetDir(fire,B,Math.cos(o.seat)*.00075,Math.sin(o.seat)*.00075);
     // Abend: laufende Aufträge enden geordnet; wer Last trägt, liefert sie noch am Stapel ab (liegt am Weg)
-    if((night||evening)&&o.job){const j=o.job;if(j.load>0){if(j.ph!=='tragen'&&j.ph!=='abliefern'){jobRelease(j);j.ph='tragen';o.tgt=S.pile;o.stuck=0;j.arrived=false}}else jobEnd(o)}
-    if((night||evening)&&!o.job){if(o.st!=='home'&&o.st!=='sit'){o.st='home';o.stuck=0}o.tgt=seat}
-    else if(o.st==='home'||o.st==='sit'){o.st='idle';o.tm=Math.random()*3}
+    const isG=o===S.guard,kid=o.kind==='kind';
+    if(night&&isG&&!o.job&&S.fuel<2.4&&S.wood>=1&&(o.st==='sit'||o.st==='home'))jobStart(o,'nachlegen'); // Wache legt nach
+    if((night||evening)&&o.job&&o.job.a.id!=='nachlegen'){const j=o.job;if(j.load>0){if(j.ph!=='tragen'&&j.ph!=='abliefern'){jobRelease(j);j.ph='tragen';o.tgt=S.pile;o.stuck=0;j.arrived=false}}else jobEnd(o)}
+    if((night||evening)&&!o.job){const want=night&&!isG?'sleep':'sit',spot=want==='sleep'?bedOf(o,S):seat; // nachts kuscheln sich alle außer der Wache aneinander
+      if(o.st!==want&&!(o.st==='home'&&o.want===want)){o.st='home';o.stuck=0;o.want=want}o.tgt=spot}
+    else if(o.st==='home'||o.st==='sit'||o.st==='sleep'){o.st='idle';o.tm=Math.random()*3}
+    if(kid&&!night&&!evening&&o.st!=='home'){const m=o.mother; // Kinder folgen tagsüber der Mutter
+      if(o.d.distanceTo(m.d)>.0005&&(o.st!=='walk'||o.tm<=0||o.tgt.distanceTo(m.d)>.0004)){o.tgt=offsetDir(m.d,B,.00022,.00012);o.st='walk';o.tm=2;o.stuck=0}else if(o.st!=='walk'){o.st='idle';o.tm=1}}
     if(night||evening)o.order=null;
     if(o.st==='idle'&&o.tm<=0&&!night&&!evening){if(o.order)orderStep(o,S,t);else chooseAction(o,S,tod)}
     if(o.job)jobTick(o,dt,S,t);
-    if(o.st==='idle'&&o.tm<=0){ // neues Ziel: von mehreren Kandidaten das am wenigsten erkundete, auf Land
+    if(o.st==='idle'&&o.tm<=0&&!kid){ // neues Ziel: von mehreren Kandidaten das am wenigsten erkundete, auf Land
       const ctr=o.order&&o.order.tut==='erkunden'&&o.order.ziel||fire,rg=ctr===fire?range:.007;let best=null,bv=2;for(let k=0;k<8;k++){const an=Math.random()*6.283,r=rg*(.3+.7*Math.sqrt(Math.random())),d=offsetDir(ctr,B,Math.cos(an)*r,Math.sin(an)*r),fi=faceOf(d,o.f);
         if(!walkable(d,fi,null,1))continue;const v=fmAt(d)+Math.random()*.2;if(v<bv){bv=v;best=d}}
       if(best){o.tgt=best;o.st='walk';o.tm=40;o.stuck=0}else o.tm=1}
     const jm=o.st==='job'&&o.job&&(o.job.ph==='gehen'||o.job.ph==='tragen'),carry=o.job&&o.job.load>0?o.job.a.tempo:1;
     if(o.st==='walk'||o.st==='home'||jm){
       const dd=o.d.distanceTo(o.tgt);
-      if(dd<(jm?.00022:.0003)||o.st==='walk'&&o.tm<=0){if(o.st==='home'){o.st='sit'}else if(jm){o.job.arrived=true}else{o.st='idle';o.tm=2+Math.random()*5}}
+      if(dd<(jm?.00022:.0003)||o.st==='walk'&&o.tm<=0){if(o.st==='home'){o.st=o.want||'sit'}else if(jm){o.job.arrived=true}else{o.st='idle';o.tm=2+Math.random()*5}}
       else if(o.jump){ // Sprung über den Bach: Absprung, Flugbahn, Landung
         const J=o.jump;J.t+=dt;const u=Math.min(1,J.t/J.dur);o.d.copy(J.from).lerp(J.to,Math.min(1,Math.max(0,(u-.18)/.64))).normalize();moving=true;
         if(u>=1){o.f=faceOf(o.d,o.f);o.jump=null;o.jcool=1.2}}
@@ -1479,6 +1486,7 @@ function settlerTick(dt,t){
         if(ok){moving=true;o.stuck=Math.max(0,o.stuck-dt)}else{o.stuck+=dt;o.h.applyAxisAngle(o.d,2.5);if(o.st==='walk'&&o.stuck>3){o.st='idle';o.tm=.5}if(jm&&o.job.ph==='gehen'&&o.stuck>3){o.job.res.bad=t;jobRelease(o.job);o.job.ph='suchen'}}
         if(o.st==='home'&&o.stuck>40&&!exploredJS(o.d)){o.d.copy(o.tgt);o.f=faceOf(o.d,o.f)}}}}
     if(o.st==='sit'){o.d.copy(seat);o.h.copy(fire.clone().sub(seat).normalize())}
+    if(o.st==='sleep'){const b=bedOf(o,S);o.d.copy(b);o.h.copy(fire.clone().sub(b).normalize())}
     // Sichtradius aufdecken
     if(!o.last||o.last.distanceTo(o.d)>SET_R*.2){fmPaint(o.d,SET_R);o.last=o.d.clone()}
     // Gangzyklus: Phase aus der Geschwindigkeit (Schrittlänge passt zur Beinlänge), Gewicht 0..1 blendet Gehen/Stehen weich über
@@ -1512,6 +1520,11 @@ function settlerTick(dt,t){
       L.torso.rotation.x=.25*crouch+.08*fly+.3*land;L.head.rotation.x=-.15*crouch-.05*fly-.2*land;
       o.body.position.y=.97-.16*crouch-.24*land+.02*fly;o.body.position.x=0;o.body.rotation.z=0;
       const hgt=Math.max(0,(u-.18)/.64);o.jl=hgt>0&&hgt<1?4*.00016*hgt*(1-hgt):0}else o.jl=0;
+    o.slK=(o.slK||0)+((o.st==='sleep'?1:0)-(o.slK||0))*Math.min(1,dt*2);const sl=o.slK;
+    if(sl>.01){o.body.rotation.x=-1.5*sl;o.body.position.y=o.body.position.y*(1-sl)+.18*sl;o.body.position.x*=1-sl;L.torso.rotation.x*=1-sl;L.head.rotation.x=L.head.rotation.x*(1-sl)-.25*sl;
+      for(const P of [L.legL,L.legR]){P[0].rotation.x=P[0].rotation.x*(1-sl)-.25*sl;P[1].rotation.x=P[1].rotation.x*(1-sl)+.45*sl;P[2].rotation.x*=1-sl}
+      L.armL[0].rotation.x*=1-sl;L.armR[0].rotation.x*=1-sl;L.armL[0].rotation.z=L.armL[0].rotation.z*(1-sl)+.25*sl;L.armR[0].rotation.z=L.armR[0].rotation.z*(1-sl)-.25*sl;L.armL[1].rotation.x=-.4*sl;L.armR[1].rotation.x=-.4*sl}
+    else o.body.rotation.x=0;
     // Aktions-Pose: Bücken (Aufheben, Abliefern), Holzbündel unter dem linken Arm
     o.bend=(o.bend||0)+(jobPose(o)-(o.bend||0))*Math.min(1,dt*7);const bd=o.bend;
     if(bd>.01){L.torso.rotation.x+=.95*bd;L.head.rotation.x-=.4*bd;for(const P of [L.legL,L.legR]){P[0].rotation.x-=.55*bd;P[1].rotation.x+=1.05*bd;P[2].rotation.x-=.5*bd}
@@ -1538,7 +1551,13 @@ const ACTIONS={
     hat:q=>q.n>0,
     nimm(q){if(q.n<=0)return false;q.n--;q.sticks.forEach((m,i)=>m.visible=i<q.n);return true},
     wirkung(j,S){S.wood+=j.load;AU.fireBoost=1.5},
-    ton:{takt:n=>n%3===0?'crack':'rustle',abliefern:'thud'}}
+    ton:{takt:n=>n%3===0?'crack':'rustle',abliefern:'thud'}},
+  // Feuer nachlegen: Scheite vom Holzstapel holen und ins Feuer legen (tags wer frei ist, nachts die Wache)
+  nachlegen:{id:'nachlegen',verb:'Nachlegen',objekt:'Feuer',satz:'{wer} legt Holz nach',takt:.7,kap:3,tempo:.95,haltung:'arm',
+    ziel(o,S){const q=S.pileSpot;return S.wood>=1&&!q.resv?q:null},hat:()=>settlers.wood>=1,
+    nimm(){const S=settlers;if(S.wood<1)return false;S.wood-=1;return true},lager:S=>S.fireStand,
+    wirkung(j,S){S.fuel=Math.min(5,S.fuel+j.load);AU.fireBoost=2},
+    ton:{takt:()=>'rustle',abliefern:'thud'}}
 };
 function jobStart(o,aid){o.job={a:ACTIONS[aid],ph:'suchen',load:0,n:0,tm:0,res:null,arrived:false,half:false};o.st='job'}
 function jobRelease(j){if(j&&j.res){j.res.resv=null;j.res=null}}
@@ -1548,15 +1567,17 @@ function jobTick(o,dt,S,t){const j=o.job,A=j.a;
   else if(j.ph==='gehen'){if(j.arrived){j.arrived=false;j.ph='arbeiten';j.tm=A.takt;j.half=false}}
   else if(j.ph==='arbeiten'){turnTo(o,j.res.pos,Math.min(1,dt*4));j.tm-=dt;const u=1-j.tm/A.takt;
     if(!j.half&&u>.5){j.half=true;if(A.nimm(j.res)){j.load++;j.n++;auSfx(A.ton.takt(j.n),o.d)}}
-    if(j.tm<=0){if(j.load>=A.kap||!A.hat(j.res)){jobRelease(j);if(j.load>0){j.ph='tragen';o.tgt=S.pile;o.stuck=0;j.arrived=false}else j.ph='suchen'}else{j.tm=A.takt;j.half=false}}}
-  else if(j.ph==='tragen'){if(j.arrived){j.arrived=false;j.ph='abliefern';j.tm=.9;j.half=false;turnTo(o,S.pile,1)}}
-  else if(j.ph==='abliefern'){j.tm-=dt;if(!j.half&&j.tm<.45){j.half=true;auSfx(A.ton.abliefern,S.pile);A.wirkung(j,S);j.load=0}if(j.tm<=0)jobEnd(o)}}
+    if(j.tm<=0){if(j.load>=A.kap||!A.hat(j.res)){jobRelease(j);if(j.load>0){j.ph='tragen';o.tgt=A.lager?A.lager(S):S.pile;o.stuck=0;j.arrived=false}else j.ph='suchen'}else{j.tm=A.takt;j.half=false}}}
+  else if(j.ph==='tragen'){if(j.arrived){j.arrived=false;j.ph='abliefern';j.tm=.9;j.half=false;turnTo(o,A.lager?S.fire:S.pile,1)}}
+  else if(j.ph==='abliefern'){j.tm-=dt;if(!j.half&&j.tm<.45){j.half=true;auSfx(A.ton.abliefern,A.lager?S.fire:S.pile);A.wirkung(j,S);j.load=0}if(j.tm<=0)jobEnd(o)}}
 // Pose der Phase: Bücken beim Aufheben und Abliefern (0..1), Haltung mit Last
 function jobPose(o){const j=o.job;if(!j)return 0;if(j.ph==='arbeiten'){const u=1-j.tm/j.a.takt;return .35+.65*Math.pow(Math.sin(Math.PI*Math.min(1,Math.max(0,u))),.8)}
   if(j.ph==='abliefern')return Math.sin(Math.PI*Math.min(1,Math.max(0,1-j.tm/.9)));return 0}
 // Auswahl (Prioritäten laut Entwurf Kap. 9): 1 Nacht/Ruhe (in settlerTick), 3 Gruppenbedarf Holz, 5 Erkunden
 function woodTarget(tod){return 6+10*Math.min(1,Math.max(0,(tod-.25)/.35))}
 function chooseAction(o,S,tod){
+  if(o.kind==='kind')return false;
+  if(S.fuel<1.5&&S.wood>=1&&!S.list.some(q=>q.job&&q.job.a.id==='nachlegen')){jobStart(o,'nachlegen');return true} // Feuer am Leben halten
   const busy=S.list.filter(q=>q.job&&q.job.a.id==='feuerholz'),transit=busy.reduce((s,q)=>s+q.job.a.kap,0);
   const want=Math.min(3,Math.ceil(Math.max(0,woodTarget(tod)-S.wood-transit)/4));
   if(busy.length<want&&tod<.6){jobStart(o,'feuerholz');return true}return false}
@@ -1619,9 +1640,14 @@ const SFX={
   cricket(g,p,t){const f=rv(4500,.06);for(let i=0;i<4;i++)auTone(t+i*.05,.025,'sine',f,f*1.01,g*.07,p,AU.amb,.003)},
   frog(g,p,t){const f=rv(170,.2),n=1+Math.floor(Math.random()*3);for(let i=0;i<n;i++)auTone(t+i*.22,.13,'sawtooth',f,f*.7,g*.12,p,AU.amb,.01,700)},
   owl(g,p,t){auTone(t,.35,'sine',rv(390,.05),360,g*.13,p,AU.amb,.06);auTone(t+.6,.18,'sine',380,350,g*.1,p,AU.amb,.04);auTone(t+.85,.4,'sine',385,340,g*.12,p,AU.amb,.06)},
+  howl(g,p,t){const c=AU.ctx,o=c.createOscillator(),lf=c.createOscillator(),lg=c.createGain(),fl=c.createBiquadFilter(),e=c.createGain(),f0=rv(330,.12);o.type='sawtooth';fl.type='lowpass';fl.frequency.value=1100;
+    o.frequency.setValueAtTime(f0,t);o.frequency.exponentialRampToValueAtTime(f0*1.65,t+.6);o.frequency.exponentialRampToValueAtTime(f0*1.5,t+1.8);o.frequency.exponentialRampToValueAtTime(f0*1.05,t+2.6);
+    lf.frequency.value=5.5;lg.gain.value=f0*.02;lf.connect(lg);lg.connect(o.frequency);e.gain.setValueAtTime(.0001,t);e.gain.exponentialRampToValueAtTime(1,t+.35);e.gain.setValueAtTime(1,t+1.9);e.gain.exponentialRampToValueAtTime(.0001,t+2.7);
+    o.connect(fl);fl.connect(e);e.connect(auOut(Math.max(.05,g)*.09,p,AU.amb));o.start(t);lf.start(t);o.stop(t+2.8);lf.stop(t+2.8)},
+  chime(g,p,t){for(const [f,d] of [[660,0],[880,.18],[990,.36]])auTone(t+d,.9,'sine',f,f,.14,p,AU.ui,.01)},
   gull(g,p,t){const n=1+Math.floor(Math.random()*3);for(let i=0;i<n;i++)auTone(t+i*.28,.24,'sawtooth',rv(1500,.1),rv(950,.1),g*.06,p,AU.amb,.02,2400)}
 };
-function auSfx(k,d,heavy){if(!AU.ctx||!AU.on||AU.ctx.state!=='running')return;const [g,p]=auAt(d);if(g<.02)return;SFX[k](g,p,AU.ctx.currentTime+.01,heavy)}
+function auSfx(k,d,heavy){if(!AU.ctx||!AU.on||AU.ctx.state!=='running')return;let [g,p]=auAt(d);if(k==='howl'||k==='chime')g=Math.max(g,.4);if(g<.02)return;SFX[k](g,p,AU.ctx.currentTime+.01,heavy)}
 // Ambiente je Biom: Dauer-Ebenen (Pegel 0..1) und Ereignisse [pro Sekunde Tag, Nacht]; Mischung nach Biomen rund um die Bildmitte
 const AMB={
   grass:{wind:.35,leaves:.05,ev:{bird:[.5,0],cricket:[.3,3]}},steppe:{wind:.55,ev:{bird:[.2,0],cricket:[.2,2.5]}},
@@ -1677,6 +1703,7 @@ const IC={ // Symbole (Form), immer mit Text
   auto:'<svg width="22" height="22" viewBox="0 0 24 24" aria-hidden="true"><path d="M20 12a8 8 0 1 1-2.3-5.6M20 4v5h-5" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg>',
   alle:'<svg width="22" height="22" viewBox="0 0 24 24" aria-hidden="true"><circle cx="8" cy="8" r="3" fill="currentColor"/><circle cx="16" cy="8" r="3" fill="currentColor"/><path d="M2 20c0-4 3-6 6-6s6 2 6 6M10 20c0-4 3-6 6-6s6 2 6 6" fill="none" stroke="currentColor" stroke-width="2"/></svg>',
   m:'<svg width="22" height="22" viewBox="0 0 24 24" aria-hidden="true"><circle cx="10" cy="14" r="5" fill="none" stroke="currentColor" stroke-width="2"/><path d="M14 10l6-6M15 4h5v5" fill="none" stroke="currentColor" stroke-width="2"/></svg>',
+  kind:'<svg width="22" height="22" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="7" r="3.5" fill="currentColor"/><path d="M6 21c0-5 2.5-8 6-8s6 3 6 8z" fill="currentColor"/><path d="M12 1.5l.8 1.8 1.9.2-1.4 1.3" fill="none" stroke="currentColor"/></svg>',
   w:'<svg width="22" height="22" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="9" r="5" fill="none" stroke="currentColor" stroke-width="2"/><path d="M12 14v8M8.5 18.5h7" fill="none" stroke="currentColor" stroke-width="2"/></svg>'};
 const TUT={
   feuerholz:{t:'Feuerholz sammeln',ic:'holz',ein:'sammelt Feuerholz',mehr:'sammeln Feuerholz',wo:[['naechst','Am nächsten Baum','am nächsten Baum'],['tippen','Baum antippen','an dem Baum, den du antippst']]},
@@ -1686,17 +1713,18 @@ const TUT={
 const KB={open:false,wer:null,tut:'feuerholz',wo:'naechst',wait:false,sel:null,mark:null,msgT:0};
 const $=id=>document.getElementById(id);
 function kbNight(){if(!settlers)return false;const tod=(settlers.clock/DAY+.08)%1;return tod>.66}
-function kbWho(){return KB.wer==='alle'?settlers.list:settlers.list.filter(o=>o.name===KB.wer)}
+function kbAd(){return settlers.list.filter(o=>o.kind!=='kind')}
+function kbWho(){return KB.wer==='alle'?kbAd():kbAd().filter(o=>o.name===KB.wer)}
 function kbRender(){if(!settlers)return;const T=TUT[KB.tut];if(!T.wo.some(w=>w[0]===KB.wo))KB.wo=T.wo[0][0];
   const btn=(grp,val,html,on)=>`<button class="kb-o" data-g="${grp}" data-v="${val}" aria-pressed="${on}">${html}</button>`;
-  $('kbWer').innerHTML=settlers.list.map(o=>btn('wer',o.name,`${IC[o.sex]}<span>${o.name}<small>${o.sex==='w'?'Frau':'Mann'} · ${kbDoing(o)}</small></span>`,KB.wer===o.name)).join('')+btn('wer','alle',`${IC.alle}<span>Alle</span>`,KB.wer==='alle');
+  $('kbWer').innerHTML=kbAd().map(o=>btn('wer',o.name,`${IC[o.sex]}<span>${o.name}<small>${o.sex==='w'?'Frau':'Mann'} · ${kbDoing(o)}</small></span>`,KB.wer===o.name)).join('')+btn('wer','alle',`${IC.alle}<span>Alle</span>`,KB.wer==='alle');
   $('kbTut').innerHTML=Object.entries(TUT).map(([k,v])=>btn('tut',k,`${IC[v.ic]}<span>${v.t}</span>`,KB.tut===k)).join('');
   $('kbWo').innerHTML=T.wo.map(([k,t])=>btn('wo',k,`<span>${t}</span>`,KB.wo===k)).join('');
   const alle=KB.wer==='alle',w=T.wo.find(x=>x[0]===KB.wo),night=kbNight();
   $('kbSatz').textContent=night?'✗ Es wird dunkel: alle gehen ans Feuer. Aufträge erst wieder am Morgen.':'„'+(alle?'Alle':KB.wer)+' '+(alle?T.mehr:T.ein)+(w[2]?(w[2][0]===','?'':' ')+w[2]:'')+'.“';
   $('kbOk').disabled=night;$('kbOk').textContent=night?'✗ Nicht möglich':KB.wo==='tippen'?'✓ Weiter: Ziel antippen':'✓ Auftrag erteilen'}
-function kbDoing(o){if(o.st==='sit')return 'sitzt am Feuer';if(o.st==='home')return 'geht zum Feuer';const j=o.job,O=o.order;
-  if(j)return (j.ph==='tragen'||j.ph==='abliefern'?'bringt Holz zum Feuer':j.ph==='arbeiten'?'hebt Äste auf':'holt Feuerholz')+(j.load?' ('+j.load+'/'+j.a.kap+')':'');
+function kbDoing(o){if(o.st==='sleep')return 'schläft';if(o.st==='sit')return o===settlers.guard&&kbNight()?'hält Wache':'sitzt am Feuer';if(o.st==='home')return 'geht zum Feuer';const j=o.job,O=o.order;
+  if(j&&j.a.id==='nachlegen')return 'legt Holz nach';if(j)return (j.ph==='tragen'||j.ph==='abliefern'?'bringt Holz zum Feuer':j.ph==='arbeiten'?'hebt Äste auf':'holt Feuerholz')+(j.load?' ('+j.load+'/'+j.a.kap+')':'');
   if(O&&O.tut==='gehen')return O.arr?'wartet dort':'geht zum Ziel';if(O&&O.tut==='erkunden')return 'erkundet (Auftrag)';return 'erkundet'}
 function kbOpen(o){KB.open=true;KB.wer=o?o.name:KB.wer||settlers.list[0].name;KB.sel=o||KB.sel;$('kb').hidden=false;$('kbHint').hidden=true;KB.wait=false;kbRender()}
 function kbClose(){KB.open=false;KB.wait=false;$('kb').hidden=true;$('kbHint').hidden=true}
@@ -1730,7 +1758,7 @@ function orderTap(x,y){if(!settlers||!settlers.G.visible)return false;const S=se
       if(!best){kbHint('Dort liegt kein Totholz. Tippe auf einen Baum mit Ästen am Boden');return true}kbGive(null,best)}
     else{if(!walkable(d,faceOf(d,S.ff),null,1)){kbHint('Dort kann niemand hin (Wasser oder zu steil). Tippe woanders hin');return true}kbGive(d,null)}
     kbClose();return true}
-  let best=null,bd=46;for(const o of S.list){const [sx,sy,z]=scr(o,.0005);if(z>1)continue;const v=Math.hypot(sx-x,sy-y);if(v<bd){bd=v;best=o}}
+  let best=null,bd=46;for(const o of kbAd()){const [sx,sy,z]=scr(o,.0005);if(z>1)continue;const v=Math.hypot(sx-x,sy-y);if(v<bd){bd=v;best=o}}
   if(best){KB.sel=best;kbOpen(best);return true}
   if(KB.open||KB.sel){KB.sel=null;kbClose();return true}return false}
 // Anzeige: Ring unter dem gewählten Siedler, Namensschild mit Tätigkeit (Text), Zielfahne
@@ -1743,6 +1771,86 @@ function orderUiTick(t){if(!settlers)return;const S=settlers;
   const L=$('kbLbl');if(o&&S.G.visible){const [x,y,z]=scr(o,.0013);if(z<1){L.hidden=false;L.style.left=x+'px';L.style.top=y+'px';if(t-kbLT>.25){kbLT=t;L.innerHTML=`${o.name} · ${o.sex==='w'?'Frau':'Mann'}<small>${kbDoing(o)}</small>`}}else L.hidden=true}else L.hidden=true;
   if(KB.open&&t-(KB.rT||0)>1){KB.rT=t;for(const b of $('kbWer').querySelectorAll('.kb-o')){const q=S.list.find(o=>o.name===b.dataset.v),sm=b.querySelector('small');if(q&&sm)sm.textContent=(q.sex==='w'?'Frau':'Mann')+' · '+kbDoing(q)}
     const n=kbNight();if(n!==KB.nightShown){KB.nightShown=n;kbRender()}}}
+// ---------- Nacht: Wache, Schlafplätze, Wölfe, Glühwürmchen, Nachwuchs (Entwurf Kap. 9.3/9.4) ----------
+const KIDN=['Ayo','Nuri','Esa','Tilo','Mara','Ivo','Lena','Oki','Sami','Runa','Edo','Pia'];
+function evt(txt,ic){const e=document.getElementById('evt');if(!e)return;e.innerHTML=(IC[ic]||'')+'<span></span>';e.querySelector('span').textContent=txt;e.hidden=false;clearTimeout(evt.t);evt.t=setTimeout(()=>e.hidden=true,9000)}
+function nightSetup(S){const B=S.B,fire=S.fire,mk=(geo,p,mat)=>{const m=new THREE.Mesh(geo,mat||animMat);m.frustumCulled=false;p.add(m);return m};
+  S.pileSpot={pos:S.pile,stand:S.pile.clone().lerp(fire,.3).normalize(),resv:null,bad:-99};S.fireStand=fire.clone().lerp(S.pile,.0006/fire.distanceTo(S.pile)).normalize();
+  // Wölfe: grau, buschiger Schwanz; Augen leuchten im Dunkeln (eigenes Material, wird nicht abgedunkelt)
+  const body=partsGeo([[.36,.4,1.0,0,.75,0,'#6e6a64'],[.3,.32,.4,0,.82,.55,'#7a766e'],[.2,.2,.36,0,.92,.88,'#6e6a64'],[.08,.14,.06,.08,1.08,.78,'#5a5650'],[.08,.14,.06,-.08,1.08,.78,'#5a5650'],[.14,.14,.5,0,.72,-.68,'#8a857c',.7]]);
+  const leg=partsGeo([[.09,.62,.09,0,-.31,0,'#5e5a54']]),eyeM=new THREE.MeshBasicMaterial({color:0xfff0a8,transparent:true,depthWrite:false});S.wolves=[];
+  for(let k=0;k<3;k++){const g=new THREE.Group();S.G.add(g);mk(body,g);const legs=[];for(const [x,z] of [[.13,.36],[-.13,.36],[.13,-.36],[-.13,-.36]]){const p=new THREE.Group();p.position.set(x,.62,z);g.add(p);mk(leg,p);legs.push(p)}
+    const eyes=[];for(const x of [.06,-.06]){const e=new THREE.Mesh(new THREE.SphereGeometry(.035,8,6),eyeM);e.position.set(x,.97,1.04);e.renderOrder=901;e.frustumCulled=false;g.add(e);eyes.push(e)}
+    g.scale.setScalar(.0005/1.6*1.05);g.visible=false;S.wolves.push({g,legs,a:k*2.1+S.rnd(),r:.012,k,dir:k%2?1:-1,ph:0})}
+  // Glühwürmchen: kleine blinkende Punkte, nur nachts
+  const P=[],Q=[];for(let i=0;i<46;i++){const a=S.rnd()*6.283,r=.0015+.006*Math.sqrt(S.rnd()),d=offsetDir(fire,B,Math.cos(a)*r,Math.sin(a)*r),e=sample(nearFace(d),d).e;if(e<1)continue;
+    const q=d.multiplyScalar(scaleOf(Math.max(0,e))+.00012+.0002*S.rnd());P.push(q.x,q.y,q.z);Q.push(S.rnd()*6.283)}
+  const fg=new THREE.BufferGeometry();fg.setAttribute('position',new THREE.Float32BufferAttribute(P,3));fg.setAttribute('ph',new THREE.Float32BufferAttribute(Q,1));
+  S.flies=new THREE.Points(fg,new THREE.ShaderMaterial({transparent:true,depthWrite:false,blending:THREE.AdditiveBlending,uniforms:{time:tMatS.uniforms.time,k:{value:0}},
+    vertexShader:`attribute float ph;uniform float time;varying float vB;void main(){vec3 p=position+normalize(position)*.00005*sin(time*.7+ph)+vec3(sin(time*.31+ph*3.),cos(time*.27+ph*2.),sin(time*.23+ph))*.00012;
+      vB=pow(max(0.,sin(time*1.3+ph*5.)),6.);gl_Position=projectionMatrix*modelViewMatrix*vec4(p,1.);gl_PointSize=5.*vB+1.;}`,
+    fragmentShader:`uniform float k;varying float vB;void main(){float d=length(gl_PointCoord-.5);gl_FragColor=vec4(vec3(.85,1.,.45)*vB*k*smoothstep(.5,.1,d),1.);}`}));
+  S.flies.renderOrder=901;S.flies.frustumCulled=false;S.G.add(S.flies);
+  for(const m of S.flames)m.renderOrder=901; // Flammen leuchten über der Nacht
+  S.danger=false;S.fireOut=false;S.nightOf=-1}
+// Schlafplatz: Paare (Mann und Frau) liegen nebeneinander, Kinder neben der Mutter
+function bedOf(o,S){if(!S.beds||!S.beds.has(o))bedsPlan(S);return S.beds.get(o)||S.fire}
+function bedsPlan(S){const B=S.B,fire=S.fire,ad=S.list.filter(q=>q.kind!=='kind'&&q!==S.guard),men=ad.filter(q=>q.sex==='m'),wo=ad.filter(q=>q.sex==='w'),groups=[];
+  for(const m of men){let w=m.partner&&wo.includes(m.partner)?m.partner:wo.find(q=>!q.partner||!ad.includes(q.partner));if(w){m.partner=w;w.partner=m;wo.splice(wo.indexOf(w),1);groups.push([m,w])}else groups.push([m])}
+  for(const w of wo)groups.push([w]);S.pairs=groups.filter(g=>g.length===2);S.beds=new Map();
+  groups.forEach((g,k)=>{const a=k/groups.length*6.283+.35,c=Math.cos(a),sn=Math.sin(a),r=.00108;const kids=S.list.filter(q=>q.kind==='kind'&&g.includes(q.mother));
+    [...g,...kids].forEach((q,i)=>{const off=(i-(g.length+kids.length-1)/2)*.00016;S.beds.set(q,offsetDir(fire,B,c*r-sn*off,sn*r+c*off))})})
+  S.list.filter(q=>q.kind==='kind'&&!S.beds.has(q)).forEach((q,i)=>S.beds.set(q,offsetDir(fire,B,-.00055-i*.00016,.00095)))}
+function spawnChild(S,mother,father){const sex=S.rnd()<.5?'m':'w',name=KIDN[(S.kidN=(S.kidN||0)+1)%KIDN.length];
+  const o=S.build(sex,mother.hairC||'#4a3020',S.tun[S.list.indexOf(mother)%5]||'#8a5a3a',true);o.g.scale.setScalar(.0005*.5);
+  Object.assign(o,{d:offsetDir(mother.d,S.B,.0002,0),st:'idle',tm:1,seat:S.rnd()*6.283,sex,name,kind:'kind',mother,father,born:S.day});S.list.push(o);S.beds=null;
+  evt('Ein Kind wird geboren: '+name+' ('+(sex==='w'?'Mädchen':'Junge')+'), Kind von '+mother.name+' und '+father.name,'kind');auSfx('chime',mother.d)}
+function growUp(S,o){const n=S.build(o.sex,'#4a3020',S.tun[S.list.indexOf(o.mother)%5]||'#8a5a3a',false);S.G.remove(o.g);
+  Object.assign(o,{g:n.g,body:n.body,limbs:n.limbs,bundle:n.bundle,kind:'adult'});o.g.scale.setScalar(.0005*.95);S.beds=null;evt(o.name+' ist erwachsen und hilft jetzt mit','alle')}
+function nightTick(S,dt,t,tod,day,night,evening){if(!S.wolves)nightSetup(S);
+  // Wache: jede Nacht ein anderer Erwachsener
+  const ad=S.list.filter(q=>q.kind!=='kind');if(S.guardDay!==day){S.guardDay=day;S.guard=ad[day%ad.length];S.beds=null}
+  if(night&&S.nightOf!==day){S.nightOf=day;S.danger=false;S.fireOut=false;S.beds=null}
+  if(night&&S.fuel<=0&&!S.fireOut){S.fireOut=true;S.danger=true;evt('Das Feuer ist aus. Wölfe kommen näher!','holz')}
+  // Morgen: Nachwuchs nur bei Mann und Frau, die nebeneinander geschlafen haben, und wenn alle Bedürfnisse erfüllt waren (Feuer brannte, keine Gefahr)
+  if(S.dawnOf!==day&&!night&&S.nightOf===day-1){S.dawnOf=day;if(!S.danger&&S.list.length<12)for(const [m,w] of S.pairs||[]){if(!w.due&&S.rnd()<.5)w.due=day+2+Math.floor(S.rnd()*2),w.dueF=m}}
+  if(!night&&!evening)for(const w of S.list)if(w.due&&w.due<=day){spawnChild(S,w,w.dueF);w.due=0}
+  for(const o of S.list)if(o.kind==='kind'){const age=day-o.born;o.g.scale.setScalar(.0005*(.5+.4*Math.min(1,age/6)));if(age>=6&&!night)growUp(S,o)}
+  // Wölfe: nachts am Rand des Lichtkreises; ohne Feuer kommen sie nah heran; am Morgen ziehen sie ab
+  const wolfT=tod>.74||tod<.03,Rl=lightR(S),Rw=wolfT?(S.fl>.05?Math.max(.0019,Rl*1.15):.00095):.014;
+  for(const w of S.wolves){w.r+=(Rw+.00025*Math.sin(t*.37+w.k*2)-w.r)*Math.min(1,dt*.22);w.a+=dt*(.035+.012*w.k)*w.dir;w.g.visible=w.r<.012&&S.G.visible;
+    if(!w.g.visible)continue;const d=offsetDir(S.fire,S.B,Math.cos(w.a)*w.r,Math.sin(w.a)*w.r),d2=offsetDir(S.fire,S.B,Math.cos(w.a+.02*w.dir)*w.r,Math.sin(w.a+.02*w.dir)*w.r);
+    w.ph+=dt*6;w.legs.forEach((p,i)=>p.rotation.x=.35*Math.sin(w.ph+(i%2?Math.PI:0)+(i>1?Math.PI/2:0)));placeAnimal(w,d,d2.sub(d).normalize(),0);
+    if(night&&Math.random()<.012*dt*(S.fl>.05?1:3))auSfx('howl',d)}
+  const nk=tod>.7?Math.min(1,(tod-.7)/.06):tod<.03?1-tod/.03:0;if(S.flies)S.flies.material.uniforms.k.value=nk}
+function lightR(S){return .0042*S.fl}
+// ---------- Tag/Nacht: Sonnenstand aus der Spieluhr, Dämmerung, Nachtdunkel mit Feuerschein, Mond ----------
+let DAYK=1;const SUNL=new THREE.Vector3(),SV=new THREE.Vector3(),FV=new THREE.Vector3(),FV2=new THREE.Vector3();
+const nightMat=new THREE.ShaderMaterial({transparent:true,depthTest:false,depthWrite:false,blending:THREE.CustomBlending,blendSrc:THREE.ZeroFactor,blendDst:THREE.SrcColorFactor,
+  uniforms:{col:{value:new THREE.Color(1,1,1)},fc:{value:new THREE.Vector2()},fa:{value:new THREE.Vector2(1,0)},fb:{value:new THREE.Vector2(0,1)},glow:{value:0},res:{value:new THREE.Vector2(1,1)},time:tMatS.uniforms.time},
+  vertexShader:`void main(){gl_Position=vec4(position.xy,0.,1.);}`,
+  fragmentShader:`uniform vec3 col;uniform vec2 fc,fa,fb,res;uniform float glow,time;void main(){vec2 p=gl_FragCoord.xy/res*2.-1.-fc;
+    float det=fa.x*fb.y-fa.y*fb.x;vec2 q=abs(det)>1e-9?vec2(p.x*fb.y-p.y*fb.x,fa.x*p.y-fa.y*p.x)/det:vec2(9.);float d=length(q)*(1.+.04*sin(time*13.)+.03*sin(time*7.3));
+    float f=glow*pow(clamp(1.-d,0.,1.),1.6);vec3 warm=vec3(1.,.8,.58);gl_FragColor=vec4(max(col,warm*f),1.);}`});
+const nightQuad=new THREE.Mesh(new THREE.PlaneGeometry(2,2),nightMat);nightQuad.frustumCulled=false;nightQuad.renderOrder=900;scene.add(nightQuad);
+const moon=new THREE.Mesh(new THREE.SphereGeometry(.14,32,16),new THREE.MeshBasicMaterial({color:0xd8dce4}));scene.add(moon);
+function dayTick(){
+  const S=settlers,tod=S?(S.clock/DAY+.08)%1:.3,hour=(5+tod*24)%24,ph=6.283*(hour-13)/24,alt=dist-1;
+  const el=Math.asin(Math.max(-1,Math.min(1,.25+.65*Math.cos(ph))));
+  if(startFx){const U=startFx.c,B=startFx.B,elL=Math.max(el,.09); // Licht nie unter 5° (Schatten bleiben stabil), Dunkelheit macht die Nacht-Ebene
+    SV.copy(B[0]).multiplyScalar(-Math.sin(ph)).addScaledVector(B[1],.5*Math.cos(ph)).normalize();SUNL.copy(U).multiplyScalar(Math.sin(elL)).addScaledVector(SV,Math.cos(elL)).normalize();
+    SUN_W.copy(SUNL).applyQuaternion(planet.quaternion);sun.position.copy(SUN_W).multiplyScalar(5);atmo.material.uniforms.sun.value.copy(SUN_W)}
+  DAYK=Math.min(1,Math.max(0,(el+.1)/.25));const dusk=Math.exp(-Math.pow(el/.13,2))*(1-.0*DAYK),nearK=1-Math.min(1,Math.max(0,(alt-.04)/.4));
+  const c=nightMat.uniforms.col.value;c.setRGB(.19+.81*DAYK,.22+.78*DAYK,.37+.63*DAYK);c.r*=1-.0*dusk;c.g*=1-.22*dusk;c.b*=1-.4*dusk; // Nacht bläulich, Dämmerung warm
+  c.setRGB(1-(1-c.r)*nearK,1-(1-c.g)*nearK,1-(1-c.b)*nearK);
+  nightMat.uniforms.res.value.set(renderer.domElement.width,renderer.domElement.height);
+  // Feuerschein: Ellipse um das Feuer (Weltradius projiziert), flackert
+  let g=0;if(S&&S.G.visible&&S.fl>.03){const R=lightR(S);FV.copy(S.fire).multiplyScalar(gS);planet.localToWorld(FV);const P0=FV.clone().project(camera);
+    if(P0.z<1){FV2.copy(S.fire).addScaledVector(S.B[0],R).normalize().multiplyScalar(gS);planet.localToWorld(FV2);const PA=FV2.clone().project(camera);
+      FV2.copy(S.fire).addScaledVector(S.B[1],R).normalize().multiplyScalar(gS);planet.localToWorld(FV2);const PB=FV2.clone().project(camera);
+      nightMat.uniforms.fc.value.set(P0.x,P0.y);nightMat.uniforms.fa.value.set(PA.x-P0.x,PA.y-P0.y);nightMat.uniforms.fb.value.set(PB.x-P0.x,PB.y-P0.y);g=Math.min(1,S.fl)*(1-DAYK*.95)*nearK}}
+  nightMat.uniforms.glow.value=g;nightQuad.visible=nearK>0&&(DAYK<.999||dusk>.01);
+  moon.position.copy(SUN_W).multiplyScalar(-3.4).add(new THREE.Vector3(0,.9,0));SHU.shOn.value*=1}
 // ---------- Fog of War: erkundete Facetten, Nebelkarte, Zoomgrenze ----------
 let visited=[],startFace=-1,maxD=8;const FOG_MAX=64,FOG_START_R=.016;
 function pickStart(){ // gemäßigtes Land, ringsum Land, bevorzugt Grasland/Wald/Steppe
@@ -1783,8 +1891,8 @@ if(DEBUG){const bar=document.querySelector('.bar'),b1=document.createElement('bu
   b2.onclick=()=>{SHU.fogAll.value=1;updateMaxD()};  const st=document.createElement('span');st.id='stat';st.className='btn';st.style.cssText='font:12px/1.3 system-ui;padding:6px 10px';bar.append(b1,b2,st)}
 // Debug-Statuszeile (Text statt Farbe): Uhrzeit, Holzvorrat, Feuer, wer was tut
 let statT=0;function statusTick(){const n=performance.now();if(n-statT<500||!settlers)return;statT=n;const S=settlers,tod=(S.clock/DAY+.08)%1,h=(5+tod*24)%24;
-  const jobs=S.list.map(o=>o.name+(o.sex==='w'?' (w)':' (m)')+': '+(o.job?o.job.a.objekt+' · '+o.job.ph+(o.job.load?' '+o.job.load+'/'+o.job.a.kap:''):o.st==='sit'?'sitzt am Feuer':o.st==='home'?'geht zum Feuer':'erkundet')).join(' | ');
-  document.getElementById('stat').textContent='Tag '+(S.day+1)+', '+String(Math.floor(h)).padStart(2,'0')+':'+String(Math.floor(h%1*60)).padStart(2,'0')+' · Holz '+S.wood.toFixed(1)+' · Feuer '+(S.fl>.03?Math.round(S.fl*100)+' %':'aus')+' · '+jobs}
+  const jobs=S.list.map(o=>o.name+(o.kind==='kind'?' (Kind)':o.sex==='w'?' (w)':' (m)')+': '+kbDoing(o)).join(' | ');
+  document.getElementById('stat').textContent='Tag '+(S.day+1)+', '+String(Math.floor(h)).padStart(2,'0')+':'+String(Math.floor(h%1*60)).padStart(2,'0')+' · Holz '+S.wood.toFixed(1)+' · Glut '+S.fuel.toFixed(1)+' · Feuer '+(S.fl>.03?Math.round(S.fl*100)+' %':'aus')+' · Wache '+(S.guard?S.guard.name:'-')+' · '+S.list.length+' Leute · '+jobs}
 // ---------- Schatten-Pass: Terrain und Bäume aus Sonnensicht in eine Tiefentextur ----------
 const DEPTH_FS=`#include <packing>
     void main(){gl_FragColor=packDepthToRGBA(gl_FragCoord.z);}`;
@@ -1796,7 +1904,7 @@ const trDepth=new THREE.ShaderMaterial({uniforms:treeMat.uniforms,vertexShader:t
 const rkDepth=new THREE.ShaderMaterial({uniforms:rockMat.uniforms,vertexShader:rockMat.vertexShader,fragmentShader:DEPTH_FS});
 const shC=new THREE.Vector3(),shTmp=new THREE.Color(),shSave=[];
 function shadowPass(){
-  const a=dist-1,str=!window.__noShadow&&terrainOn&&coarse&&view==='biome'?(1-smooth(SH_ALT*.6,SH_ALT,a))*fadeA:0;
+  const a=dist-1,str=!window.__noShadow&&terrainOn&&coarse&&view==='biome'?(1-smooth(SH_ALT*.6,SH_ALT,a))*fadeA*Math.max(.15,DAYK):0;
   SHU.shOn.value=str;if(str<=0)return;
   // Mitte des sichtbaren Bodens: Bildmitte auf die Kugel projizieren
   RAY.origin.copy(camera.position);RAY.direction.set(0,0,.5).unproject(camera).sub(camera.position).normalize();
@@ -1914,7 +2022,7 @@ function loop(){
   // Kamera kippt beim Hineinzoomen weich von Draufsicht (0°) in Schrägsicht (bis TILT_MAX)
   // Neigung wird so begrenzt, dass die oberen Bildecken immer die Planetenoberfläche treffen (kein Himmel)
   gS+=(groundTarget()-gS)*.12;
-  qInv.copy(planet.quaternion).invert();tMatS.uniforms.sunL.value.copy(SUN_W).applyQuaternion(qInv);
+  dayTick();qInv.copy(planet.quaternion).invert();tMatS.uniforms.sunL.value.copy(SUN_W).applyQuaternion(qInv);
   const t=smooth(TILT_FAR,TILT_NEAR,dist);
   let lo=0,hi=t*TILT_MAX;
   if(!pose(hi,t)){lo=0;for(let i=0;i<14;i++){const m=(lo+hi)/2;if(pose(m,t))lo=m;else hi=m}pose(lo,t)}
