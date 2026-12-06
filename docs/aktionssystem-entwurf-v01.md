@@ -280,6 +280,24 @@ Werte von 0 (versorgt) bis 100 (kritisch), sie steigen mit der Zeit:
 
 Die Werte werden nie nur als Farbe gezeigt: Beim Antippen eines Siedlers erscheinen sie als **Text mit Zahl und Symbol** (Tropfen, Beere, Flamme, Mond). Wird ein Bedürfnis kritisch, erscheint das Symbol über dem Kopf mit **Umriss und langsamem Pulsieren**.
 
+### 9.2a Bedürfnissystem (umgesetzt 06.12.2026)
+
+Christian hat die Grundbedürfnisse festgelegt: **Schlafen, Essen, Trinken, Fortpflanzung, Sicherheit, Wärme, Gemeinschaft** (Notdurft entfällt, Gesundheit vielleicht später). Im Prototyp hat jeder Siedler dafür einen Wert von 0 (erfüllt) bis 100 (kritisch):
+
+| Bedürfnis | Steigt | Wird erfüllt durch | Wirkung ab 50 / 85 |
+|---|---|---|---|
+| Hunger | ca. 100 in 2 Spieltagen | Abendessen am Feuer, tagsüber Essen am Vorrat | langsamer (-20 % / -50 %) |
+| Durst | ca. 85 je Spieltag | Trinken am Tümpel oder Bach (knien, schöpfen) | wie Hunger |
+| Müdigkeit | tagsüber, nachts Abbau durch Schlaf | Schlaf, tagsüber kurz Ausruhen (z. B. nach der Wache) | ab 85 langsamer |
+| Kälte | nachts fern vom Feuer oder wenn es aus ist | am brennenden Feuer | ab 85 langsamer |
+| Angst | Wölfe in der Nacht, allein weit draußen | Nähe zu Feuer und Gruppe | weniger Erkunden, bleibt beim Feuer |
+| Einsamkeit | lange ohne andere | Plaudern (hingehen, Gemurmel), Abend am Feuer | sucht Gesellschaft |
+| Nähe | langsam (Erwachsene) | Zweisamkeit unter dem Fell | Paar mit größter Sehnsucht zieht sich zurück, nur wenn Hunger, Durst, Kälte und Angst erfüllt sind |
+
+**Ausgewogen statt fester Reihenfolge:** Wer frei ist, bewertet alle Möglichkeiten mit einem Wert von 0 bis 1 (eigene Bedürfnisse nach Dringlichkeit, Gruppenbedarf Feuerholz und Nahrung, Feuer nachlegen) und nimmt die höchste. Erkunden ist der Rest, den Angst kleiner macht. So trinkt, wer durstig ist, und arbeitet für die Gruppe, wer versorgt ist.
+
+**Anzeige:** Namensschild und Klappbuch zeigen die zwei dringendsten Bedürfnisse als Text („durstig, müde“, sonst „zufrieden“). Ab 85 schwebt ein Symbol über dem Kopf, jedes mit eigener Form: Schale (Hunger), Tropfen (Durst), Schlafblasen (Müdigkeit), Eiskreuz (Kälte), Ausrufezeichen (Angst), zwei Köpfe, einer dunkel (Einsamkeit).
+
 ### 9.3 Die Nacht
 
 Entschieden 06.12.: Nächte sind kurz, aber nicht leer.
