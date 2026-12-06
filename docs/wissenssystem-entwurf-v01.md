@@ -1,6 +1,6 @@
 # Terranova – Wissens- und Forschungssystem (Entwurf v0.1)
 
-> Stand: 06.12.2026 · Status: **v0.1, Konzept, noch kein Code; Wissensgebiete entschieden** · Gilt zuerst für den Browser-Prototyp `prototypen/goldberg/`, ist aber so geschnitten, dass er alle 29 Epochen trägt und nach Unity (C#) übertragbar ist.
+> Stand: 06.12.2026 · Status: **v0.1, Konzept, alle Fragen aus Kap. 13 entschieden, noch kein Code** · Gilt zuerst für den Browser-Prototyp `prototypen/goldberg/`, ist aber so geschnitten, dass er alle 29 Epochen trägt und nach Unity (C#) übertragbar ist.
 >
 > Bezüge: `docs/research.md` (v0.8), `docs/epochs.md` (v0.8), `docs/deep-epoch-i1-design-v02.md` (Universeller Game Loop, Ergebnis-Typen), `docs/deep-epoch-i1-answers.md` (Frage 9: Stammestod), Aktionssystem-Entwurf v0.2 (Feld `voraussetzung.wissen`, `wirkung.entdeckung`, Ortsgedächtnis).
 
@@ -351,13 +351,15 @@ Höhlenmalerei, Schrift und Forschungsaufträge kommen erst mit den entsprechend
 
 ---
 
-## 13. Offene Fragen (mit Empfehlung)
+## 13. Entscheidungen (06.12.2026)
 
-| Nr. | Frage | Empfehlung |
+Christian hat entschieden, dass die Empfehlungen ohne Rückfrage gelten. Alle Punkte sind damit entschieden.
+
+| Nr. | Frage | Entscheidung |
 |---|---|---|
 | W.1 | Liegt Wissen im Prototyp schon im Kopf einzelner Siedler, oder gleich bei der ganzen Gruppe? | **Im Kopf**, mit Weitergabe am Feuer. Das macht Tod, Abende und Höhlenmalerei bedeutsam. Etiketten zeigen, was irgendein lebender Siedler weiß. |
 | W.2 | Dürfen Vermutungen falsch sein? | **Ja, selten** (ca. jede fünfte Beobachtung bei Pflanzen). Gibt späterer Wissenschaft ihren Sinn. |
 | W.3 | Pausiert jede Erkenntnis das Spiel (GDD: Modal)? | **Nur große.** Kleine laufen über Symbol und Chronik-Zeile. |
 | W.4 | Zählt Vermutetes für den Epochenübergang? | **Halb.** |
 | W.6 | Wissensgebiete wie Wissenschaften benennen oder je Epoche? | **Entschieden 06.12.:** feste interne Gebiete, Anzeigenamen je Epoche (Kap. 2a). |
-| W.5 | Ära IV: Wissen über andere Planeten, Bewusstsein? | Offen lassen. Das Modell trägt es (Ort, Zusammenhang, Träger „Maschine“), Inhalte erst später. |
+| W.5 | Ära IV: Wissen über andere Planeten, Bewusstsein? | Bewusst offen gelassen. Das Modell trägt es (Ort, Zusammenhang, Träger „Maschine“), Inhalte erst später. |
