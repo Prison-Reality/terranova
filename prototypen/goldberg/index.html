@@ -1330,15 +1330,21 @@ function makeSettlers(){
   const skin='#c89a76',tun=['#8a5a3a','#6e7a4a','#7a4a4a','#5a6070','#9a7a4a'];
   const list=[];
   for(let i=0;i<5;i++){const g=new THREE.Group();G.add(g);const body=new THREE.Group();body.position.y=.95;g.add(body);
-    mk(partsGeo([[.4,.62,.26,0,.3,0,tun[i]],[.42,.18,.28,0,.02,0,'#5a4430'],[.24,.28,.24,0,.78,.02,skin],[.26,.12,.26,0,.9,-.02,i%2?'#3a2a1c':'#6a5030']]),body);
+    // Becken (body) trägt Beine und Oberkörper; Oberkörper trägt Arme und Kopf
+    mk(partsGeo([[.42,.2,.28,0,.02,0,'#5a4430']]),body);const torso=new THREE.Group();torso.position.y=.08;body.add(torso);
+    mk(partsGeo([[.4,.58,.26,0,.24,0,tun[i]],[.12,.1,.12,0,.55,0,skin]]),torso);const head=new THREE.Group();head.position.y=.6;torso.add(head);
+    mk(partsGeo([[.24,.28,.24,0,.12,.02,skin],[.26,.12,.26,0,.24,-.02,i%2?'#3a2a1c':'#6a5030'],[.07,.06,.06,0,.1,.15,'#b88a66']]),head);
     // Gelenkkette: Hüfte -> Knie -> Fuß, Schulter -> Ellbogen -> Hand
     const joint=(par,x,y,len,w,col,lower,lw,lcol,foot)=>{const p=new THREE.Group();p.position.set(x,y,0);par.add(p);mk(partsGeo([[w,len+.04,w*1.05,0,-len/2,0,col]]),p);
-      const q=new THREE.Group();q.position.y=-len;p.add(q);mk(partsGeo(foot?[[lw,lower,lw,0,-lower/2,0,lcol],[lw*1.05,.07,.24,0,-lower-.02,.06,'#3a2a1c']]:[[lw,lower,lw,0,-lower/2,0,lcol],[lw*1.1,.1,lw*1.2,0,-lower-.04,0,skin]]),q);return [p,q]};
+      const q=new THREE.Group();q.position.y=-len;p.add(q);mk(partsGeo(foot?[[lw,lower,lw,0,-lower/2,0,lcol]]:[[lw,lower,lw,0,-lower/2,0,lcol],[lw*1.1,.1,lw*1.2,0,-lower-.04,0,skin]]),q);
+      if(!foot)return [p,q];const an=new THREE.Group();an.position.y=-lower;q.add(an);mk(partsGeo([[lw*1.05,.07,.26,0,-.02,.07,'#3a2a1c']]),an);return [p,q,an]}; // Sprunggelenk: Fuß rollt ab
     const legL=joint(body,.11,0,.46,.17,'#5a4430',.45,.13,'#4e3a28',true),legR=joint(body,-.11,0,.46,.17,'#5a4430',.45,.13,'#4e3a28',true);
-    const armL=joint(body,.26,.55,.3,.12,tun[i],.27,.1,skin,false),armR=joint(body,-.26,.55,.3,.12,tun[i],.27,.1,skin,false);
-    const limbs={legL,legR,armL,armR};
+    const armL=joint(torso,.26,.47,.3,.12,tun[i],.27,.1,skin,false),armR=joint(torso,-.26,.47,.3,.12,tun[i],.27,.1,skin,false);
+    const limbs={legL,legR,armL,armR,torso,head};
     g.scale.setScalar(S*(.92+.12*rnd()));const a=i/5*6.283;
-    list.push({g,body,limbs,d:offsetDir(fire,B,Math.cos(a)*.0006,Math.sin(a)*.0006),h:B[0].clone(),f:ff,st:'idle',tm:1+i*.8,tgt:null,stuck:0,ph:rnd()*6,seat:a,last:null})}
+    list.push({g,body,limbs,d:offsetDir(fire,B,Math.cos(a)*.0006,Math.sin(a)*.0006),h:B[0].clone(),f:ff,st:'idle',tm:1+i*.8,tgt:null,stuck:0,ph:rnd()*6,seat:a,last:null,
+      // individuelle Unterschiede: Tempo, Vorneigung, Armschwung, Federn, Schrittweite
+      vs:.9+.22*rnd(),lean:.03+.08*rnd(),armA:.32+.2*rnd(),bob:.022+.018*rnd(),strA:.42+.12*rnd()})}
   return {G,fire,ff,fg,list,t0:performance.now()/1000,day:0};
 }
 function settlerTick(dt,t){
@@ -1357,7 +1363,7 @@ function settlerTick(dt,t){
     if(o.st==='walk'||o.st==='home'){
       const dd=o.d.distanceTo(o.tgt);
       if(dd<.0003||o.st==='walk'&&o.tm<=0){if(o.st==='home'){o.st='sit'}else{o.st='idle';o.tm=2+Math.random()*5}}
-      else{turnTo(o,o.tgt,Math.min(1,dt*3));const step=(night?.00042:.00028)*dt,cur=sample(o.f,o.d).e,loose=o.st==='home'&&o.stuck>6;let ok=false;
+      else{turnTo(o,o.tgt,Math.min(1,dt*3));const step=o.vs*(night?.00088:.00072)*dt,cur=sample(o.f,o.d).e,loose=o.st==='home'&&o.stuck>6;let ok=false;
         for(const da of [0,.5,-.5,1,-1,1.6,-1.6,2.3,-2.3]){const hh=o.h.clone().applyAxisAngle(o.d,da),nd=o.d.clone().addScaledVector(hh,step).normalize(),fi=faceOf(nd,o.f);
           if(loose?walkable(nd,fi,null,step):walkable(nd,fi,cur,step)){o.d.copy(nd);o.f=fi;if(da)o.h.copy(hh);ok=true;break}}
         if(ok){moving=true;o.stuck=Math.max(0,o.stuck-dt)}else{o.stuck+=dt;o.h.applyAxisAngle(o.d,2.5);if(o.st==='walk'&&o.stuck>3){o.st='idle';o.tm=.5}}
@@ -1366,15 +1372,24 @@ function settlerTick(dt,t){
     // Sichtradius aufdecken
     if(!o.last||o.last.distanceTo(o.d)>SET_R*.2){fmPaint(o.d,SET_R);o.last=o.d.clone()}
     // Gangzyklus: Phase aus der Geschwindigkeit (Schrittlänge passt zur Beinlänge), Gewicht 0..1 blendet Gehen/Stehen weich über
-    const v=moving?(night?.00042:.00028):0;o.ph+=dt*6.283*v/(.00078*o.g.scale.x/.0005);o.wk=(o.wk||0)+((moving?1:0)-(o.wk||0))*Math.min(1,dt*5);
-    const sit=o.st==='sit',L=o.limbs,w=o.wk,ph=o.ph;o.sitK=(o.sitK||0)+((sit?1:0)-(o.sitK||0))*Math.min(1,dt*2.5);const sk=o.sitK;
-    const leg=(P,p)=>{const hip=-.48*Math.sin(p)*w,knee=(.08+.85*Math.pow(Math.max(0,Math.cos(p+.35)),1.6))*w+.04;
-      P[0].rotation.x=hip*(1-sk)-1.5*sk;P[1].rotation.x=knee*(1-sk)+1.5*sk};
-    const arm=(P,p,side)=>{P[0].rotation.x=(.42*Math.sin(p)*w)*(1-sk)-.5*sk;P[0].rotation.z=side*(.08+.04*sk);P[1].rotation.x=-(.22+.3*w*Math.max(0,Math.sin(p)))*(1-sk)-.9*sk};
+    // Gangzyklus (ca. 1,4 m/s): Phase aus der Geschwindigkeit, Schrittlänge passt zur Beinlänge; Gewicht w blendet Gehen/Stehen, sk Sitzen
+    const v=moving?o.vs*(night?.00088:.00072):0;o.ph+=dt*6.283*v/(.00078*(o.strA/.48)*o.g.scale.x/.0005);o.wk=(o.wk||0)+((moving?1:0)-(o.wk||0))*Math.min(1,dt*5);
+    const sit=o.st==='sit',L=o.limbs,w=o.wk,ph=o.ph;o.sitK=(o.sitK||0)+((sit?1:0)-(o.sitK||0))*Math.min(1,dt*2.5);const sk=o.sitK,ns=1-sk,TP=6.283;
+    const sm=(a,b,x)=>{const t=Math.min(1,Math.max(0,(x-a)/(b-a)));return t*t*(3-2*t)};
+    const leg=(P,p)=>{const q=((p%TP)+TP)%TP; // Fersenauftritt bei q=π/2, Abstoßen bei 3π/2, dazwischen Standphase
+      const hip=-o.strA*Math.sin(q)*w,knee=(.06+.85*Math.pow(Math.max(0,Math.cos(q+.35)),1.6)+.16*Math.exp(-Math.pow((q-2.05)/.35,2)))*w+.04;
+      // Fußwinkel zum Boden: Ferse zuerst (Zehen hoch), flach in der Standphase, Abrollen über die Zehen, in der Schwungphase leicht angehoben
+      const g=(-.3*(1-sm(1.57,2.1,q))*sm(.6,1.57,q)+.65*sm(3.6,4.7,q)*(1-sm(4.7,5.4,q))-.12*sm(5.3,6.1,q)-.12*(1-sm(.2,1.0,q))*(q<1.6?1:0))*w;
+      P[0].rotation.x=hip*ns-1.5*sk;P[1].rotation.x=knee*ns+1.5*sk;P[2].rotation.x=(g-hip-knee+.0)*ns+0*sk};
+    const arm=(P,p,side)=>{P[0].rotation.x=(o.armA*Math.sin(p)*w)*ns-.5*sk;P[0].rotation.z=side*(.08+.04*sk);P[1].rotation.x=-(.2+.35*w*Math.max(0,Math.sin(p)))*ns-.9*sk};
     leg(L.legL,ph);leg(L.legR,ph+Math.PI);arm(L.armL,ph+Math.PI,1);arm(L.armR,ph,-1);
-    // Becken hebt sich in der Standmitte, Oberkörper pendelt leicht und neigt sich beim Gehen nach vorn
-    o.body.position.y=(.97-.015*w+.03*w*Math.cos(2*ph))*(1-sk)+.5*sk;o.body.rotation.z=.035*w*Math.sin(ph)*(1-sk);o.body.rotation.x=.06*w*(1-sk);o.body.rotation.y=.06*w*Math.sin(ph)*(1-sk);
-    if(!moving&&!sit){o.idle=(o.idle||0)+dt;o.body.rotation.y=.25*Math.sin(o.idle*.4+o.seat)*(1-w)}
+    // Gewichtsverlagerung: Becken federt (tief beim Auftritt, hoch in der Standmitte), schiebt sich über das Standbein und kippt leicht; Oberkörper dreht gegen, Kopf gleicht aus
+    const st=-Math.cos(ph); // >0: linkes Bein trägt
+    o.body.position.y=(.97-.015*w+o.bob*w*Math.cos(2*ph))*ns+.5*sk;o.body.position.x=.035*w*st*ns;o.body.rotation.z=-.05*w*st*ns;o.body.rotation.y=-.07*w*Math.sin(ph)*ns;o.body.rotation.x=0;
+    L.torso.rotation.y=.12*w*Math.sin(ph)*ns;L.torso.rotation.z=.06*w*st*ns;L.torso.rotation.x=(o.lean*(.4+w)+.02*w*Math.cos(2*ph))*ns+.12*sk;
+    L.head.rotation.x=(-o.lean*(.3+w)*.8-.03*w*Math.cos(2*ph))*ns+(sit?.15:0);L.head.rotation.z=-.05*w*st*ns;
+    if(!moving){o.idle=(o.idle||0)+dt;const look=Math.sin(o.idle*.35+o.seat*3)*Math.sin(o.idle*.13+o.seat);L.head.rotation.y=.5*look*(1-w);if(!sit){L.torso.rotation.y+=.12*look*(1-w);o.body.position.y+=.006*Math.sin(o.idle*1.7+o.seat)*(1-w)}} // Umschauen, Atmen
+    else L.head.rotation.y*=.9;
     placeAnimal(o,o.d,o.h,0)}
   if(fmDirty&&t-fmLast>.25){fogTex.needsUpdate=true;fmDirty=0;fmLast=t}
   if(mdDirty&&t-mdLast>2){mdDirty=false;mdLast=t;updateMaxD()}
