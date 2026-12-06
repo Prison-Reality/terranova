@@ -330,15 +330,18 @@ float fbm3(vec3 p){return .55*vnoise(p)+.3*vnoise(p*2.03+7.1)+.15*vnoise(p*4.11+
 `;
 // ---------- Schatten: Sonnen-Shadowmap um den sichtbaren Ausschnitt (nur Nahansicht) ----------
 const SH_N=2048,SH_ALT=.3;
-const SHU={shMap:{value:null},shMat:{value:new THREE.Matrix4()},shOn:{value:0},shTx:{value:1/SH_N},shB:{value:.002},shO:{value:.0001},shSun:{value:SUN_W},fogMap:{value:null}};
+const SHU={shMap:{value:null},shMat:{value:new THREE.Matrix4()},shOn:{value:0},shTx:{value:1/SH_N},shB:{value:.002},shO:{value:.0001},shSun:{value:SUN_W},fogP:{value:Array.from({length:64},()=>new THREE.Vector4(0,0,0,0))},fogN:{value:0},fogAll:{value:0}};
 const SH_GLSL=`#include <packing>
     uniform sampler2D shMap;uniform mat4 shMat;uniform float shOn,shTx,shB,shO;uniform vec3 shSun;
     float shadowAt(vec3 w,vec3 n){if(shOn<=0.0)return 1.0;vec4 c=shMat*vec4(w+n*shO,1.0);vec3 p=c.xyz*.5+.5;
       float e=min(min(p.x,1.0-p.x),min(p.y,1.0-p.y));if(e<=0.0||p.z>=1.0)return 1.0;float s=0.0;
       for(int i=-1;i<=1;i++)for(int j=-1;j<=1;j++)s+=step(p.z-shB,unpackRGBAToDepth(texture2D(shMap,p.xy+vec2(float(i),float(j))*shTx)));
       return mix(1.0,s/9.0,shOn*smoothstep(0.0,.08,e));}
-    uniform sampler2D fogMap; // Fog of War: erkundet (1) / unerkundet (0), Equirect-Karte in Planetenkoordinaten
-    float exploredAt(vec3 d){return texture2D(fogMap,vec2(atan(d.z,d.x)*.1591549+.5,asin(clamp(d.y,-1.0,1.0))*.3183099+.5)).r;}`;
+    // Fog of War: aufgedeckt nur im Radius um besuchte Orte (xyz = Richtung, w = Radius), unabhängig von Facetten
+    uniform vec4 fogP[64];uniform float fogN,fogAll;
+    float exploredAt(vec3 d){if(fogAll>.5)return 1.0;float e=0.0;
+      for(int i=0;i<64;i++){if(float(i)>=fogN)break;vec4 p=fogP[i];e=max(e,1.0-smoothstep(p.w*.7,p.w*1.15,length(d-p.xyz)));}
+      return e;}`;
 const tMatS=new THREE.ShaderMaterial({
   uniforms:{sunL:{value:new THREE.Vector3()},camL:{value:new THREE.Vector3()},haze:{value:new THREE.Color('#9fb6d0')},time:{value:0},tCen:{value:new THREE.Vector3(9,9,9)},tR:{value:.016},tGrow:{value:0},...SHU},
   vertexShader:`attribute vec3 color;attribute vec4 bio;attribute vec4 clim;attribute vec4 fty;attribute vec4 ex;attribute vec4 ex2;attribute vec4 ex3;varying vec3 vP,vN,vC;varying vec4 vB;varying float vT,vTu,vE,vFo;varying vec4 vFt,vX,vX2,vX3;varying vec3 vW,vNW;
@@ -583,11 +586,11 @@ const tMatS=new THREE.ShaderMaterial({
       }
       // (6) Dunst mit Entfernung
       // Fog of War: Unerkundetes unter bewegtem, wolkigem Nebel (eigene Struktur, Relief verschwindet), Rand ausgefranst
-      {vec3 fq=up+vec3(fbm3(up*9.0),fbm3(up*9.0+4.1),fbm3(up*9.0+8.3))*.03+vec3(fbm3(up*45.0),fbm3(up*45.0+2.3),fbm3(up*45.0+6.1))*.008;float ex=exploredAt(normalize(fq));
-        if(ex<.98){float fn=fbm3(up*60.0+vec3(time*.010,0.0,time*.007))*.55+fbm3(up*220.0-vec3(time*.015))*.3*(1.0-smoothstep(.2,.5,fp*220.0*.16))+vnoise(up*900.0)*.15*(1.0-smoothstep(.2,.5,fp*900.0*.16));
+      {vec3 fq=up+vec3(fbm3(up*120.0),fbm3(up*120.0+4.1),fbm3(up*120.0+8.3))*.0035+vec3(fbm3(up*600.0),fbm3(up*600.0+2.3),fbm3(up*600.0+6.1))*.0008*near;float ex=exploredAt(normalize(fq));
+        if(ex<.98){float fn=fbm3(up*60.0+vec3(time*.010,0.0,time*.007))*.45+fbm3(up*300.0-vec3(time*.02))*.35*(1.0-smoothstep(.2,.5,fp*300.0*.16))+fbm3(up*1500.0+vec3(time*.04,0.0,0.0))*.2*(1.0-smoothstep(.2,.5,fp*1500.0*.16));
           float fa=1.0-smoothstep(.3,.62,ex+fn*.2);
-          vec3 fc=mix(vec3(.50,.53,.60),vec3(.90,.92,.95),smoothstep(-.45,.55,fn))*(.30+.80*max(dot(up,sunL),0.0))+vec3(.03,.04,.06);
-          fc=mix(fc,fc*.82,smoothstep(.45,.62,ex+fn*.2)*fa); // dunklerer Saum an der Nebelkante
+          vec3 fc=mix(vec3(.05,.055,.07),vec3(.22,.235,.27),smoothstep(-.45,.55,fn))*(.45+.55*max(dot(up,sunL),0.0))+vec3(.01,.012,.016); // dunkler Nebel
+          fc=mix(fc,fc*.7,smoothstep(.45,.62,ex+fn*.2)*fa); // dunklerer Saum an der Nebelkante
           col=mix(col,fc,fa);}}
       col=mix(col,haze,(1.0-exp(-dist*3.2))*.55*(1.0-smoothstep(.3,1.0,length(camL)-1.0))); // Dunst nur nah, weit draußen übernimmt der Atmosphärensaum
       gl_FragColor=vec4(col,1.0);
@@ -1032,31 +1035,22 @@ function buildClouds(){
   g.setAttribute('cover',new THREE.BufferAttribute(cv,1));clouds=new THREE.Mesh(g,cloudMat);clouds.renderOrder=1;planet.add(clouds);
 }
 // ---------- Fog of War: erkundete Facetten, Nebelkarte, Zoomgrenze ----------
-const FOG_W=1024,FOG_H=512,fogData=new Uint8Array(FOG_W*FOG_H*4);
-const fogTex=new THREE.DataTexture(fogData,FOG_W,FOG_H,THREE.RGBAFormat);fogTex.magFilter=fogTex.minFilter=THREE.LinearFilter;fogTex.wrapS=THREE.RepeatWrapping;SHU.fogMap.value=fogTex;
-let explored=new Set(),startFace=-1,maxD=8;
+let visited=[],startFace=-1,maxD=8;const FOG_MAX=64,FOG_START_R=.016;
 function pickStart(){ // gemäßigtes Land, ringsum Land, bevorzugt Grasland/Wald/Steppe
   const ok={grass:3,forest:2,steppe:2,savanna:1,taiga:1,river:2};let best=null,bs=-1e9;
   for(const f of faces){if(f.water||!ok[f.biome])continue;const nb=f.neighbors.map(j=>faces[j]);
     const sc=ok[f.biome]*2+nb.filter(g=>!g.water).length*1.5+nb.filter(g=>g.water).length*.3-Math.abs(f.temp-14)*.25-f.elev/800;if(sc>bs){bs=sc;best=f}}
   return best?best.id:faces.find(f=>!f.water).id}
-function fogPaint(){
-  fogData.fill(0);const step=Math.sqrt(4*Math.PI/faces.length),R=step*.78,F=step*.3,RF=R+F,v=new THREE.Vector3();
-  for(const id of explored){const c=faces[id].center,la=Math.asin(c.y),lo=Math.atan2(c.z,c.x);
-    const j0=Math.max(0,Math.floor(((la-RF)/Math.PI+.5)*FOG_H)),j1=Math.min(FOG_H-1,Math.ceil(((la+RF)/Math.PI+.5)*FOG_H));
-    for(let j=j0;j<=j1;j++){const lj=((j+.5)/FOG_H-.5)*Math.PI,cl=Math.cos(lj),dl=cl<1e-3?Math.PI:Math.min(Math.PI,RF/Math.max(cl,1e-3)+.02);
-      const i0=Math.floor(((lo-dl)/(2*Math.PI)+.5)*FOG_W),i1=Math.ceil(((lo+dl)/(2*Math.PI)+.5)*FOG_W);
-      for(let ii=i0;ii<=i1&&ii-i0<FOG_W;ii++){const i=((ii%FOG_W)+FOG_W)%FOG_W,li=((i+.5)/FOG_W-.5)*2*Math.PI;v.set(cl*Math.cos(li),Math.sin(lj),cl*Math.sin(li));
-        const a=Math.acos(Math.min(1,v.dot(c))),e=a<=R-F?1:a>=RF?0:1-(a-(R-F))/(2*F),k=(j*FOG_W+i)*4,val=Math.round(255*e*e*(3-2*e));
-        if(val>fogData[k])fogData[k]=fogData[k+1]=fogData[k+2]=fogData[k+3]=val}}}
-  fogTex.needsUpdate=true;
-}
-function reveal(ids){for(const i of ids)explored.add(i);fogPaint();updateMaxD()}
-function ringOf(id,n){let S=new Set([id]);for(let r=0;r<n;r++)for(const j of [...S])for(const k of faces[j].neighbors)S.add(k);return S}
+// besuchte Orte: Richtung (Planetenkoordinaten) + Aufdeckradius
+function fogSync(){const U=SHU.fogP.value;visited.slice(-FOG_MAX).forEach((v,i)=>U[i].set(v.d.x,v.d.y,v.d.z,v.r));SHU.fogN.value=Math.min(FOG_MAX,visited.length)}
+function visit(d,r){visited.push({d:d.clone().normalize(),r});fogSync();updateMaxD()}
 // Weiteste erlaubte Zoomstufe: erkundetes Gebiet (zentriert) gerade noch vollständig im Bild
 function updateMaxD(){
   const q0=planet.quaternion.clone(),d0=dist,g0=gS,c=new THREE.Vector3(),P=[],w=new THREE.Vector3();
-  for(const id of explored){c.add(faces[id].center);for(const k of faces[id].corners)P.push(k)}c.normalize();
+  if(SHU.fogAll.value>.5){maxD=8;return}
+  const t0=new THREE.Vector3(),t1=new THREE.Vector3();
+  for(const v of visited){c.add(v.d);t0.crossVectors(Math.abs(v.d.y)>.9?X_AX:Y_AX,v.d).normalize();t1.crossVectors(v.d,t0);
+    for(let k=0;k<16;k++){const a=k/16*Math.PI*2;P.push(v.d.clone().addScaledVector(t0,Math.cos(a)*v.r*1.1).addScaledVector(t1,Math.sin(a)*v.r*1.1).normalize().multiplyScalar(1.004))}}c.normalize();
   planet.quaternion.setFromUnitVectors(c,Z_AX);northUp();planet.updateMatrixWorld(true);gS=1;
   const fits=d=>{dist=d;const t=smooth(TILT_FAR,TILT_NEAR,d);let lo=0,hi=t*TILT_MAX;if(!pose(hi,t)){for(let i=0;i<14;i++){const m=(lo+hi)/2;if(pose(m,t))lo=m;else hi=m}pose(lo,t)}
     for(const k of P){w.copy(k).applyMatrix4(planet.matrixWorld);const toC=camera.position.clone().sub(w);if(toC.dot(w)<0)return false;w.project(camera);if(Math.abs(w.x)>.96||Math.abs(w.y)>.96||w.z>1)return false}return true};
@@ -1066,14 +1060,14 @@ function updateMaxD(){
   if(distTarget>maxD)distTarget=maxD;
 }
 function fogInit(){
-  explored=new Set();startFace=pickStart();for(const i of ringOf(startFace,1))explored.add(i);fogPaint();
+  visited=[];SHU.fogAll.value=0;startFace=pickStart();
   planet.quaternion.setFromUnitVectors(faces[startFace].center,Z_AX);northUp();
-  updateMaxD();dist=distTarget=MIN_D; // Start immer ganz nah
+  visit(faces[startFace].center,FOG_START_R);dist=distTarget=MIN_D; // Start immer ganz nah
 }
 if(DEBUG){const bar=document.querySelector('.bar'),b1=document.createElement('button'),b2=document.createElement('button');
   b1.className=b2.className='btn';b1.textContent='Aufdecken';b2.textContent='Alles aufdecken';
-  b1.onclick=()=>{qInv.copy(planet.quaternion).invert();const d=new THREE.Vector3(0,0,1).applyQuaternion(qInv);let b=0,bd=-2;for(const f of faces){const x=f.center.dot(d);if(x>bd){bd=x;b=f.id}}reveal(ringOf(b,2))};
-  b2.onclick=()=>reveal(faces.map(f=>f.id));bar.append(b1,b2)}
+  b1.onclick=()=>{qInv.copy(planet.quaternion).invert();visit(new THREE.Vector3(0,0,1).applyQuaternion(qInv),.03)};
+  b2.onclick=()=>{SHU.fogAll.value=1;updateMaxD()};bar.append(b1,b2)}
 // ---------- Schatten-Pass: Terrain und Bäume aus Sonnensicht in eine Tiefentextur ----------
 const DEPTH_FS=`#include <packing>
     void main(){gl_FragColor=packDepthToRGBA(gl_FragCoord.z);}`;
