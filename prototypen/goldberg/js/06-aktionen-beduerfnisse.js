@@ -20,13 +20,14 @@ const ACTIONS={
 };
 // ---------- Nahrung (Entwurf Kap. 13.2, S4): Beeren, Obst, Pilze, Wurzeln ----------
 // Jede Sorte hat eine eigene Form (Beerentraube, Apfel mit Stiel, Hut-Pilz, Wurzel) und eigene Haltung und eigenen Ton; Farbe ist nie das einzige Merkmal
-const FOOD={beeren:{t:'Beeren',satt:7},obst:{t:'Obst',satt:14},pilze:{t:'Pilze',satt:10},wurzeln:{t:'Wurzeln',satt:20},brei:{t:'Brei',satt:28},fleisch:{t:'Fleisch',satt:34}},FOODK=Object.keys(FOOD);
+const FOOD={beeren:{t:'Beeren',satt:7},obst:{t:'Obst',satt:14},pilze:{t:'Pilze',satt:10},wurzeln:{t:'Wurzeln',satt:20},brei:{t:'Brei',satt:28},fleisch:{t:'Fleisch',satt:34},braten:{t:'Gebratenes',satt:45}},FOODK=Object.keys(FOOD);
 function itemParts(typ,store,gift){
   if(gift&&typ==='beeren')return [[.14,.14,.14,0,0,0,'#1a1020'],[.13,.13,.13,.13,.05,.02,'#1a1020'],[.04,.04,.04,.04,.06,.1,'#f4f0f4'],[.04,.04,.04,.16,.1,.08,'#f4f0f4']]; // giftig: zwei große glänzende Einzelbeeren statt Traube
   if(gift&&typ==='pilze')return [[.07,.36,.07,0,.18,0,'#ece4d0'],[.16,.04,.16,0,.26,0,'#ece4d0'],[.48,.1,.48,0,.38,0,'#9a3020'],[.07,.04,.07,.1,.44,.06,'#f4f1ea'],[.07,.04,.07,-.1,.44,-.04,'#f4f1ea'],[.07,.04,.07,.02,.45,-.13,'#f4f1ea'],[.07,.04,.07,-.06,.44,.12,'#f4f1ea']]; // giftig: hoch, flacher breiter Hut mit Punkten, Ring am Stiel
   if(typ==='beeren')return [[.09,.09,.09,0,0,0,'#2c1830'],[.08,.08,.08,.08,.03,.02,'#3a1c3c'],[.08,.08,.08,.02,.07,-.06,'#26142a'],[.03,.03,.03,.03,.05,.07,'#e0d0e0']];
   if(typ==='obst')return [[.24,.22,.24,0,0,0,'#d0a830'],[.03,.1,.03,0,.15,0,'#4a3220'],[.12,.03,.07,.07,.18,0,'#4f7a2a']];
   if(typ==='pilze')return [[.08,.24,.08,0,.12,0,'#ece4d0'],[.34,.12,.34,0,.25,0,'#8a5a30']];
+  if(typ==='braten')return [[.28,.15,.2,0,0,0,'#5a3018'],[.2,.1,.14,.02,.06,0,'#7a4424'],[.06,.03,.16,-.06,.13,0,'#3a1e10'],[.04,.04,.34,0,.02,0,'#ece4d0'],[.07,.07,.07,0,.02,.19,'#ece4d0']]; // gebraten: dunkel mit Röststreifen
   if(typ==='fleisch')return [[.28,.15,.2,0,0,0,'#8a3a30'],[.2,.1,.14,.02,.06,0,'#a85a48'],[.04,.04,.34,0,.02,0,'#ece4d0'],[.07,.07,.07,0,.02,.19,'#ece4d0']]; // Fleischstück mit Knochen
   if(typ==='brei')return [[.3,.14,.3,0,0,0,'#6a4a2a'],[.24,.06,.24,0,.06,0,'#c8a878']]; // Holzschale mit Brei
   return store?[[.08,.34,.08,0,.04,0,'#b07a3a',1.45],[.05,.16,.05,.06,.04,.14,'#9a6a30',1.0]]  // Wurzel (im Lager)
@@ -56,7 +57,7 @@ function fogVisTick(S,t){if(t-(S.fvT||0)<.5)return;S.fvT=t;const seen=d=>fmAt(d)
   for(const q of S.dead||[]){if(!q.seen&&seen(q.pos))q.seen=true;q.sticks[0].parent.visible=!!q.seen}}
 function foodStore(S){for(const k of FOODK){const m=S.fs[k];m.geometry.setDrawRange(0,Math.min(10,Math.ceil(S.food[k]/2))*m.userData.per)}}
 function foodSetup(S){const B=S.B,fire=S.fire,rnd=S.rnd,ff=S.ff,mk=(geo,p)=>{const m=new THREE.Mesh(geo,animMat);m.frustumCulled=false;p.add(m);return m};
-  S.food={beeren:6,obst:3,pilze:0,wurzeln:2,brei:0,fleisch:0};S.store={};for(const k of FOODK)S.store[k]=Array.from({length:S.food[k]},()=>({d:0,g:false}));S.known={};S.srcs=[];
+  S.food={beeren:6,obst:3,pilze:0,wurzeln:2,brei:0,fleisch:0,braten:0};S.store={};for(const k of FOODK)S.store[k]=Array.from({length:S.food[k]},()=>({d:0,g:false}));S.known={};S.srcs=[];
   const geoOf=(typ,offs,store,gift)=>{const parts=[];for(const [x,y,z] of offs)for(const p of itemParts(typ,store,gift))parts.push([p[0],p[1],p[2],p[3]+x,p[4]+y,p[5]+z,p[6],p[7]]);return partsGeo(parts)};
   const add=(typ,pos,stand,offs,regen,gift)=>{const g=new THREE.Group();S.G.add(g);const m=mk(geoOf(typ,offs,false,gift),g);g.scale.setScalar(.0005);placeAnimal({g},pos,B[0].clone(),0);
     const q={typ,pos,stand,n:offs.length,max:offs.length,m,g,per:m.geometry.attributes.position.count/offs.length,resv:null,bad:-99,regen,gift:!!gift};S.srcs.push(q);return q};
@@ -76,7 +77,7 @@ function foodSetup(S){const B=S.B,fire=S.fire,rnd=S.rnd,ff=S.ff,mk=(geo,p)=>{con
   spot=spot||offsetDir(fire,B,-.0014,0);S.foodSpot=spot;S.foodStand=spot.clone().lerp(fire,.00045/spot.distanceTo(fire)).normalize();
   const fg=new THREE.Group();S.G.add(fg);mk(partsGeo([[1.5,.05,1.0,0,.02,0,'#56702e'],[.08,.05,1.05,0,.05,0,'#6c8a3a'],[1.1,.04,.12,0,.04,.25,'#4c6428']]),fg);S.fs={};
   const heap=i=>[Math.cos(i*2.4)*.09*Math.sqrt(i),.07+.07*Math.floor(i/4),Math.sin(i*2.4)*.09*Math.sqrt(i)];
-  [['beeren',-.38,-.2],['obst',.38,-.2],['pilze',-.38,.24],['wurzeln',.38,.24],['brei',0,.02],['fleisch',0,-.46]].forEach(([k,x,z])=>{const offs=[];for(let i=0;i<10;i++){const h=heap(i);offs.push([x+h[0],h[1]-.04,z+h[2]])}const m=mk(geoOf(k,offs,true),fg);m.userData.per=m.geometry.attributes.position.count/10;S.fs[k]=m});
+  [['beeren',-.38,-.2],['obst',.38,-.2],['pilze',-.38,.24],['wurzeln',.38,.24],['brei',0,.02],['fleisch',0,-.46],['braten',0,.46]].forEach(([k,x,z])=>{const offs=[];for(let i=0;i<10;i++){const h=heap(i);offs.push([x+h[0],h[1]-.04,z+h[2]])}const m=mk(geoOf(k,offs,true),fg);m.userData.per=m.geometry.attributes.position.count/10;S.fs[k]=m});
   waterSetup(S);matSetup(S);S.buzz=[];for(let i=0;i<7;i++){const m=new THREE.Group();fg.add(m);mk(partsGeo([[.05,.045,.1,0,0,-.01,'#1a1612'],[.045,.04,.04,0,.005,.055,'#2a2018'],[.022,.022,.022,.018,.012,.07,'#7a2a1a'],[.022,.022,.022,-.018,.012,.07,'#7a2a1a']]),m);
     const wg=new THREE.MeshBasicMaterial({color:0xe8eef0,transparent:true,opacity:.75,side:THREE.DoubleSide,depthWrite:false}),wl=[];for(const sd of [-1,1]){const w=new THREE.Mesh(new THREE.CircleGeometry(.05,8),wg);w.scale.set(1,.45,1);w.rotation.x=-Math.PI/2;w.position.set(sd*.045,.03,-.02);const pv=new THREE.Group();pv.position.set(sd*.01,.02,0);w.position.x=sd*.04;pv.add(w);m.add(pv);wl.push(pv)}
     m.userData.w=wl;m.userData.ph=Math.random()*6;m.visible=false;S.buzz.push(m)}
@@ -89,8 +90,8 @@ function waterSetup(S){const F=startFx,B=S.B,ok=d=>walkable(d,faceOf(d,S.ff),nul
 // Nachwachsen je Spieltag: Beeren schnell, Obst langsam, Wurzeln selten
 function foodDay(S){if(!S.srcs)return;for(const q of S.srcs){if(q.n<q.max&&S.rnd()<q.regen){q.n=Math.min(q.max,q.n+Math.max(1,Math.round(q.regen)));foodShow(q)}}}
 // Essen: die reichlichste Sorte zuerst; satt macht je nach Sorte unterschiedlich
-const SHELF={beeren:2,obst:4,pilze:1,wurzeln:6,brei:1,fleisch:2}; // Tage, bis es verdirbt
-function eatOne(o,S){if(typeof hint==='function'&&badKinds(S).length)hint('fasern+holz+schnur',.5,o);let k=null,best=-1;for(const c of FOODK){const a=S.store[c];if(!a.length)continue;const fresh=a.some(x=>S.day-x.d<=shelf(c));const v=a.length+(fresh?100:0);if(v>best){best=v;k=c}}if(!k)return false;
+const SHELF={beeren:2,obst:4,pilze:1,wurzeln:6,brei:1,fleisch:2,braten:4}; // Tage, bis es verdirbt
+function eatOne(o,S){if(typeof hint==='function'&&S.food.fleisch>0)hint('feuer+fleisch',.6,o);if(typeof hint==='function'&&badKinds(S).length)hint('fasern+holz+schnur',.5,o);let k=null,best=-1;for(const c of FOODK){const a=S.store[c];if(!a.length)continue;const fresh=a.some(x=>S.day-x.d<=shelf(c));const v=a.length+(fresh?100:0);if(v>best){best=v;k=c}}if(!k)return false;
   const a=S.store[k];let i=a.findIndex(x=>S.day-x.d<=shelf(k));if(i<0)i=0;const it=a.splice(i,1)[0];S.food[k]=a.length;o.hun=Math.max(0,o.hun-FOOD[k].satt);o.eatA=.9;o.ate=k;learn('iss:'+k);auSfx('munch',o.d);foodStore(S);
   if(it.g){o.gift=Math.min(100,(o.gift||0)+(k==='pilze'?60:40));if(!S.known[k]){S.known[k]=true;a.splice(0,a.length,...a.filter(x=>!x.g));S.food[k]=a.length;foodStore(S);evt(o.name+' hat giftige '+FOOD[k].t+' gegessen und ist krank. Die Gruppe kennt sie jetzt und lässt sie stehen','kreuz')}else evt(o.name+' hat giftige '+FOOD[k].t+' erwischt','kreuz');auSfx('ouch',o.d)}
   else if(S.day-it.d>shelf(k)&&Math.random()<.45){o.gift=Math.min(100,(o.gift||0)+30);evt(o.name+' hat Verdorbenes gegessen und hat Bauchweh','kreuz');learn('verdorben');if(typeof hint==='function')hint('fasern+holz+schnur',2,o)}
@@ -103,13 +104,15 @@ function healthTick(o,S,g){const rest=o.st==='nap'||o.st==='sleep'||o.st==='sit'
 function healthDay(S){for(const o of S.list)for(const w of o.wounds||[]){if(!w.inf&&S.day-w.day>=1&&Math.random()<.3){w.inf=true;learn('entzuendet');evt('Die Wunde von '+o.name+' hat sich entzündet','kreuz')}else if(w.inf&&Math.random()<.3)w.inf=false}
   for(const k of FOODK){const a=S.store[k],n=a.length;S.store[k]=a.filter(x=>S.day-x.d<=shelf(k)+1);S.food[k]=S.store[k].length;if(n>S.food[k])foodStore(S)}} // Vergammeltes wird weggeworfen
 // Fliegen über Verdorbenem: Körper mit Augen, zwei schlagende Flügel, Zickzackflug, landen kurz, summen
-const SPOT={beeren:[-.38,-.2],obst:[.38,-.2],pilze:[-.38,.24],wurzeln:[.38,.24],brei:[0,.02],fleisch:[0,-.46]};
+const SPOT={beeren:[-.38,-.2],obst:[.38,-.2],pilze:[-.38,.24],wurzeln:[.38,.24],brei:[0,.02],fleisch:[0,-.46],braten:[0,.46]};
+function tossBad(S,who){let n=0;for(const k of FOODK){const a=S.store[k],m=a.length;S.store[k]=a.filter(x=>S.day-x.d<=shelf(k));n+=m-S.store[k].length;S.food[k]=S.store[k].length}if(n){foodStore(S);auSfx('rustle',S.foodSpot);evt((who?who+' wirft':'Verdorbenes weggeworfen:')+(who?' '+n+' verdorbene Stücke weg':' '+n+' Stück'),'beere',S.foodSpot)}return n}
 function badKinds(S){return FOODK.filter(k=>S.store[k].some(x=>S.day-x.d>shelf(k)))}
 function fliesTick(S,t){const bad=badKinds(S),cov=invN('deckel')>0;if(S.deckelG)S.deckelG.visible=cov;const n=bad.length?Math.min(S.buzz.length,(cov?2:3)+bad.length*2):0;
   S.buzz.forEach((m,i)=>{const on=i<n;m.visible=on;if(!on)return;const U=m.userData,c=SPOT[bad[i%bad.length]],cyc=(t*.35+U.ph)%4,sit=cyc<.9;
     if(sit){m.position.set(c[0]+Math.cos(U.ph*3)*.08,.13,c[1]+Math.sin(U.ph*3)*.08);U.w[0].rotation.z=.25;U.w[1].rotation.z=-.25;m.rotation.y+=Math.sin(t*3+i)*.02}
     else{const a=t*(4.2+i*.6)+U.ph*2,r=.18+.1*Math.sin(t*2.3+i),x=c[0]+Math.cos(a)*r+.05*Math.sin(t*17+i),z=c[1]+Math.sin(a*1.31)*r+.05*Math.cos(t*13+i),y=.22+.12*Math.sin(t*5+i)+.04*Math.sin(t*23+i);
       const px=m.position.x,pz=m.position.z;m.position.set(x,y,z);if(Math.abs(x-px)+Math.abs(z-pz)>1e-4)m.rotation.y=Math.atan2(x-px,z-pz);const f=Math.sin(t*90+i)*.9;U.w[0].rotation.z=f;U.w[1].rotation.z=-f}});
+  if(n&&S.wk&&S.wk.has('verdorben')&&t>(S.tossT||(S.tossT=t+40))){S.tossT=t+40;const q=S.list.find(o=>o.st==='sit'&&o.kind!=='kind');if(q&&Math.random()<.5)tossBad(S,q.name)} // wer weiß, dass es krank macht, räumt abends Verdorbenes weg
   if(n&&t>(S.buzzT||0)){S.buzzT=t+2.5+Math.random()*3;auSfx('summen',S.foodSpot)}}
 function toolHand(o,S){if(o.schmuck&&(!o.smM||o.smM.parent!==o.limbs.torso)){o.smM=new THREE.Mesh(shapeGeo(shapeAt('schmuck',0,.5,.13).map(p=>(p[8]=(p[8]||0)+.25,p))),animMat);o.smM.frustumCulled=false;o.limbs.torso.add(o.smM)}
   if(o.tool&&(o.st==='sit'||o.st==='sleep'||o.st==='nap'||o.down||o.res))o.tool=null;
