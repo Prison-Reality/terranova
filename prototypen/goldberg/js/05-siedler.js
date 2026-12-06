@@ -63,7 +63,7 @@ function makeSettlers(){
     // Lastmodell (Holzbündel unter dem linken Arm)
     const bu=mk(partsGeo([[.09,.09,.85,0,0,0,'#6a4a30'],[.08,.08,.78,.08,.05,.03,'#5a3e26'],[.09,.09,.8,-.05,.07,-.04,'#7a5a3a'],[.07,.07,.7,.02,-.06,.02,'#4e3620']]),torso);bu.position.set(.3,.22,.06);bu.visible=false;
     const bag=mk(partsGeo([[.26,.3,.2,0,0,0,'#7a5a3a'],[.2,.07,.16,0,.16,0,'#5a3e26'],[.03,.32,.03,.07,.24,0,'#4a3220']]),torso);bag.position.set(.3,-.02,.1);bag.visible=false;
-    return {g,body,limbs,bundle:bu,bag,stuck:0,last:null,tgt:null,h:B[0].clone(),f:ff,ph:rnd()*6,vs:.9+.22*rnd(),lean:.03+.08*rnd(),armA:.17+.1*rnd(),bob:.04+.015*rnd(),strA:.42+.12*rnd()}};
+    return {g,body,limbs,tunC:tc,bundle:bu,bag,stuck:0,last:null,tgt:null,h:B[0].clone(),f:ff,ph:rnd()*6,vs:.9+.22*rnd(),lean:.03+.08*rnd(),armA:.17+.1*rnd(),bob:.04+.015*rnd(),strA:.42+.12*rnd()}};
   for(let i=0;i<5;i++){const o=build(SEX[i],['#3a2a1c','#6a5030','#2a2018','#7a5a38','#4a3020'][i],tun[i]);o.g.scale.setScalar(S*(.92+.12*rnd()));const a=i/5*6.283;
     let sp=null;for(let k=0;k<60&&!sp;k++){const aa=a+(k%2?1:-1)*Math.ceil(k/2)*.21,rr=.0006+Math.floor(k/12)*.0002,c=offsetDir(fire,B,Math.cos(aa)*rr,Math.sin(aa)*rr);if(dry(c)&&list.every(q=>q.d.distanceTo(c)>.0003))sp=c} /* einzeln, trocken, mit Abstand */
     list.push(Object.assign(o,{d:sp||offsetDir(fire,B,Math.cos(a)*.0006,Math.sin(a)*.0006),st:'idle',tm:1+i*.8,seat:a,sex:SEX[i],name:NAMES[i],kind:'adult'}))}
@@ -82,7 +82,7 @@ function settlerTick(dt,t){
   const a=dist-1,vis=a<.085&&view==='biome';settlers.G.visible=vis;const F=startFx,B=F.B,fire=settlers.fire;
   // Spieluhr: Tag = 6 min, Nacht ist ein Viertel davon und läuft 3x schneller (kurze Nächte)
   const S=settlers;if(!S.food){foodSetup(S);discSetup(S)}if(typeof saveTick==='function')saveTick(t);if(S.buzz)fliesTick(S,t);fogVisTick(S,t);const tod0=(S.clock/DAY+.08)%1;S.clock+=dt*(tod0>.75?NIGHT_FF:1);
-  const tod=(S.clock/DAY+.08)%1,day=Math.floor(S.clock/DAY+.08),night=tod>.75,evening=tod>.66&&!night;
+  const tod=(S.clock/DAY+.08)%1,day=Math.floor(S.clock/DAY+.08),night=tod>.75,evening=(tod>.6||tod<.05)&&!night;
   const range=Math.min(.05,.012+.007*day);
   if(day!==S.day){S.day=day;for(const q of S.dead){q.n=Math.min(q.max,q.n+2);q.sticks.forEach((m,i)=>m.visible=i<q.n)}foodDay(S);healthDay(S);matDay(S)} // Totholz und Nahrung wachsen nach, Wunden entzünden sich, Vergammeltes fliegt raus
   // Feuer verbrennt Holz (tags glimmend 0,5 je Spielstunde, nachts 2); ohne Holz geht es aus. Flammenhöhe folgt dem Vorrat
@@ -90,28 +90,31 @@ function settlerTick(dt,t){
   const flT=S.fuel>0?Math.min(1.15,.35+S.fuel/4):0;nightTick(S,dt,t,tod,day,night,evening);S.fl+=(flT-S.fl)*Math.min(1,dt*.8);
   S.flames.forEach((m,i)=>{m.visible=S.fl>.03;m.scale.set(.6+.4*S.fl,S.fl*(1-.1*i),.6+.4*S.fl)});
   const lc=Math.min(S.logs.length,Math.ceil(S.wood/2));S.logs.forEach((m,i)=>m.visible=i<lc);
-  sepTick(S,dt);
+  sepTick(S,dt);if(typeof rescueTick==='function')rescueTick(S,dt,night||evening);
   for(const o of settlers.list){o.tm-=dt;let moving=false;if(o.dur==null)needInit(o,S);
     o.hun=Math.min(100,o.hun+dt*(night?NIGHT_FF:1)*50/DAY*(o.st==='sleep'?.5:1)*(o.kind==='kind'?.7:1)); // Hunger: ca. 100 in 2 Spieltagen
     needTick(o,S,dt,night);const hf=hunF(o);
     const seat=offsetDir(fire,B,Math.cos(o.seat)*.00075,Math.sin(o.seat)*.00075);
     // Abend: laufende Aufträge enden geordnet; wer Last trägt, liefert sie noch am Stapel ab (liegt am Weg)
-    const isG=o===S.guard,kid=o.kind==='kind';if(o.st==='nap'&&(o.tm<=0||night||evening)){o.st='idle';o.tm=.5}
+    const isG=o===S.guard,kid=o.kind==='kind';
+    // Fackel: wer im Halbdunkel unterwegs ist, nimmt am Feuer eine mit; Nachzügler ohne Licht laufen Gefahr, von Wölfen angefallen zu werden
+    {const dim=tod<.1||tod>.68,away=o.d.distanceTo(fire)>.0012;if(!dim||o.st==='sit'||o.st==='sleep')o.torch=false;else if(!o.torch&&o.torchT!==Math.floor(S.clock/DAY*4)&&!away&&!kid&&S.fl>.05&&S.wood>=1&&(o.st==='home'&&tod<.1||o.st==='idle'||o.job||o.hunt)){o.torch=true;o.torchT=Math.floor(S.clock/DAY*4);S.wood-=.05;auSfx('crackle',o.d);if(typeof learn==='function')learn('fackel')}
+      if(night&&!o.down&&!o.res&&!o.carried&&!isG&&o.st!=='sleep'&&o.st!=='sit'&&o.st!=='nap'&&!(S.tryst&&(o===S.tryst.m||o===S.tryst.w))&&o.d.distanceTo(fire)>Math.max(.0016,lightR(S)*1.1)&&Math.random()<dt*(o.torch?.004:.03)){hurt(o,30,'biss');evt(o.name+' wurde im Dunkeln von einem Wolf angefallen','kreuz');S.danger=true}}if(o.st==='nap'&&(o.tm<=0||night||evening)){o.st='idle';o.tm=.5}
     if(night&&isG&&!o.job&&S.fuel<2.4&&S.wood>=1&&(o.st==='sit'||o.st==='home'))jobStart(o,'nachlegen'); // Wache legt nach
     if((night||evening)&&o.job&&o.job.a.id!=='nachlegen'){const j=o.job;if(j.load>0){if(j.ph!=='tragen'&&j.ph!=='abliefern'){jobRelease(j);j.ph='tragen';o.tgt=j.a.lager?j.a.lager(S):S.pile;o.stuck=0;j.arrived=false}}else jobEnd(o)}
-    if((night||evening)&&!o.job){const want=night&&!isG?'sleep':'sit',spot=want==='sleep'?bedOf(o,S):seat; // nachts kuscheln sich alle außer der Wache aneinander
+    if((night||evening)&&!o.job&&!o.down&&!o.res){const want=night&&!isG?'sleep':'sit',spot=want==='sleep'?bedOf(o,S):seat; // nachts kuscheln sich alle außer der Wache aneinander
       if(o.st!==want&&!(o.st==='home'&&o.want===want)){o.st='home';o.stuck=0;o.want=want}o.tgt=spot}
     else if(o.st==='home'||o.st==='sit'||o.st==='sleep'){o.st='idle';o.tm=Math.random()*3}
     if(kid&&!night&&!evening&&o.st!=='home'){const m=o.mother; // Kinder folgen tagsüber der Mutter
       if(o.d.distanceTo(m.d)>.0005&&(o.st!=='walk'||o.tm<=0||o.tgt.distanceTo(m.d)>.0004)){o.tgt=offsetDir(m.d,B,.00022,.00012);o.st='walk';o.tm=2;o.stuck=0}else if(o.st!=='walk'){o.st='idle';o.tm=1}}
     if(night||evening)o.order=null;
     if(o.hunt&&!kid)huntTick(o,S,dt,t,night||evening);
-    if(o.st==='idle'&&o.tm<=0&&!night&&!evening&&!o.hunt){if(o.order)orderStep(o,S,t);else chooseAction(o,S,tod,t)}
+    if(o.st==='idle'&&o.tm<=0&&!night&&!evening&&!o.hunt&&!o.res){if(o.order)orderStep(o,S,t);else chooseAction(o,S,tod,t)}
     if(o.job)jobTick(o,dt*hf,S,t);
-    if(o.st==='idle'&&o.tm<=0&&!kid&&!o.hunt){ // Erkunden: zum Rand des Nebels (Fog of War), nicht kreuz und quer durchs Bekannte
+    if(o.st==='idle'&&o.tm<=0&&!kid&&!o.hunt&&!o.res){ // Erkunden: zum Rand des Nebels (Fog of War), nicht kreuz und quer durchs Bekannte
       const O=o.order,ctr=O&&O.tut==='erkunden'&&O.ziel||fire,left=Math.max(0,(.64-tod)*DAY),budget=ctr===fire?Math.min(.07,left*.00072*o.vs*.45):.012;
       const best=frontier(o,ctr,S,budget,t);if(best){o.tgt=best;o.st='walk';o.tm=10+o.d.distanceTo(best)/.0006;o.stuck=0;o.explore=true}else o.tm=2}
-    const jm=o.st==='job'&&o.job&&(o.job.ph==='gehen'||o.job.ph==='tragen'),carry=o.job&&o.job.load>0?o.job.a.tempo:1;
+    const jm=o.st==='job'&&o.job&&(o.job.ph==='gehen'||o.job.ph==='tragen'||o.job.ph==='holen'),carry=o.job&&o.job.load>0?o.job.a.tempo:1;
     if(o.st==='walk'||o.st==='home'||jm){
       const dd=o.d.distanceTo(o.tgt);
       if(dd<(jm?.00022:.0003)||o.st==='walk'&&o.tm<=0||dd<.0007&&o.stuck>2){if(o.st==='home'){o.st=o.want||'sit'}else if(jm){o.job.arrived=true}else{o.st='idle';o.tm=2+Math.random()*5}}
@@ -164,7 +167,7 @@ function settlerTick(dt,t){
       L.torso.rotation.x=.25*crouch+.08*fly+.3*land;L.head.rotation.x=-.15*crouch-.05*fly-.2*land;
       o.body.position.y=.97-.16*crouch-.24*land+.02*fly;o.body.position.x=0;o.body.rotation.z=0;
       const hgt=Math.max(0,(u-.18)/.64);o.jl=hgt>0&&hgt<1?4*.00016*hgt*(1-hgt):0}else o.jl=0;
-    o.slK=(o.slK||0)+((o.st==='sleep'||o.st==='nap'?1:0)-(o.slK||0))*Math.min(1,dt*2);const sl=o.slK;
+    o.slK=(o.slK||0)+((o.st==='sleep'||o.st==='nap'||o.st==='down'?1:0)-(o.slK||0))*Math.min(1,dt*2);const sl=o.slK;
     if(sl>.01){o.body.rotation.x=-1.5*sl;o.body.position.y=o.body.position.y*(1-sl)+.18*sl;o.body.position.x*=1-sl;L.torso.rotation.x*=1-sl;L.head.rotation.x=L.head.rotation.x*(1-sl)-.25*sl;
       for(const P of [L.legL,L.legR]){P[0].rotation.x=P[0].rotation.x*(1-sl)-.25*sl;P[1].rotation.x=P[1].rotation.x*(1-sl)+.45*sl;P[2].rotation.x*=1-sl}
       L.armL[0].rotation.x*=1-sl;L.armR[0].rotation.x*=1-sl;L.armL[0].rotation.z=L.armL[0].rotation.z*(1-sl)+.25*sl;L.armR[0].rotation.z=L.armR[0].rotation.z*(1-sl)-.25*sl;L.armL[1].rotation.x=-.4*sl;L.armR[1].rotation.x=-.4*sl}
@@ -184,20 +187,20 @@ function settlerTick(dt,t){
       else if(hw==='trinken'){L.armR[0].rotation.x+=(-.2+.45*s)*ak;L.armR[1].rotation.x-=.6*ak}
       else if(hw==='reden'){L.armR[0].rotation.x=mx(L.armR[0].rotation.x,-.6+.3*s);L.armR[1].rotation.x=mx(L.armR[1].rotation.x,-.9);L.head.rotation.y+=.15*s*ak}
       else if(hw==='essen'){L.armR[0].rotation.x=mx(L.armR[0].rotation.x,-.9);L.armR[1].rotation.x=mx(L.armR[1].rotation.x,-1.9+.25*s)}}
-    toolHand(o,S);
+    toolHand(o,S);if(typeof huntPose==='function'){huntPose(o,L,dt,t);rescuePose(o,L)}
     if(o.eatA>0){o.eatA-=dt;const e=Math.sin(Math.PI*Math.min(1,Math.max(0,o.eatA/.9)));L.armR[0].rotation.x-=1.0*e;L.armR[1].rotation.x-=1.4*e}
     hunMark(o,t,vis);
     // Ton-Hook Schritte: beim Fersenauftritt (Gangphase π/2), mit Last schwerer
     if(moving&&!o.jump&&vis){const H=Math.PI/2,TP2=6.283;for(const off of [0,Math.PI])if(Math.floor((ph0+off-H)/TP2)!==Math.floor((o.ph+off-H)/TP2))auSfx('step',o.d,hold)}
     if(!moving){o.idle=(o.idle||0)+dt;const look=Math.sin(o.idle*.35+o.seat*3)*Math.sin(o.idle*.13+o.seat);L.head.rotation.y=.5*look*(1-w);if(!sit){L.torso.rotation.y+=.12*look*(1-w);o.body.position.y+=.006*Math.sin(o.idle*1.7+o.seat)*(1-w)}} // Umschauen, Atmen
     else L.head.rotation.y*=.9;
-    placeAnimal(o,o.d,faceTick(o,dt,moving),o.jl||0)}
+    placeAnimal(o,o.d,faceTick(o,dt,moving),(o.jl||0)+(o.carried?.0001:0))}
   if(fmDirty&&t-fmLast>.25){fogTex.needsUpdate=true;fmDirty=0;fmLast=t}
   if(mdDirty&&t-mdLast>2){mdDirty=false;mdLast=t;updateMaxD()}
 }
 
 // Ausweichen: Siedler, die sich zu nahe kommen, schieben sich sanft auseinander (nicht beim Schlafen, Sitzen oder Kuscheln)
-function sepTick(S,dt){const L=S.list,R=.00022,free=o=>!(o.st==='sleep'||o.st==='sit'||o.st==='nap'||o.leap);
+function sepTick(S,dt){const L=S.list,R=.00022,free=o=>!(o.st==='sleep'||o.st==='sit'||o.st==='nap'||o.st==='down'||o.leap||o.res&&o.res.ph==='tragen');
   for(let i=0;i<L.length;i++)for(let k=i+1;k<L.length;k++){const a=L[i],b=L[k];if(!free(a)&&!free(b))continue;const v=a.d.clone().sub(b.d),dd=v.length();if(dd>=R)continue;
     if(dd<1e-9)v.copy(S.B[0]).applyAxisAngle(a.d,i*1.3+k);v.addScaledVector(a.d,-v.dot(a.d)).normalize();const push=Math.min(R-dd,.0004*dt)*(free(a)&&free(b)?.5:1);
     for(const [o,sg] of [[a,1],[b,-1]]){if(!free(o))continue;const n=o.d.clone().addScaledVector(v,sg*push).normalize();if(walkable(n,faceOf(n,o.f),null,push))o.d.copy(n)}}}

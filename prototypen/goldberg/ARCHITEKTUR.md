@@ -22,7 +22,8 @@ Stand 06.12.2026. Browser-Prototyp (three.js r128 von cdnjs), ohne Build-Schritt
 | `12-nebel-steuerung-start.js` | Fog of War, Zoomgrenzen, Schatten-Pass, Gesten, UI, Hauptschleife, `window.__gb` für Tests | `fmPaint/fmAt`, `zoomTo`, `loop`, `build` |
 | `13-wissen.js` | Wissensbuch am Feuer (Lagerfeuer antippen): Einträge aus dem Spielzustand, 8 Wissensgebiete mit Epochennamen, Gewissheit als Symbol + Wort | `learn`, `wbEntries`, `wbToggle` |
 | `14-spielstand.js` | Spielstand: automatisch sichern (localStorage + Artifact-Datenbank `data/users/<id>/spielstand`), beim Start fortsetzen, Format `SAVE_V`, Kopieren/Einfügen, Neue Welt; `?neu` startet frisch | `saveGather`, `saveApply`, `saveNow`, `newWorld` |
-| `15-jagd.js` | Jagd: anschleichen, werfen, Fleisch ans Feuer; Tiere kommen zurück | `huntStart`, `huntTick`, `huntPrey` |
+| `15-jagd.js` | Jagd: geduckt pirschen, Wurf oder Stich aus dem Versteck (Übung `o.sk`), Großwild mit Faustkeil zerlegen, Teile in Gängen ans Feuer tragen | `huntStart`, `huntTick`, `huntPrey`, `huntPose` |
+| `16-hilfe.js` | Verletzte (`o.down`) zu zweit ans Feuer tragen (Auftrag oder von selbst), Meldung antippen = Kamera springt hin | `downNow`, `rescueOrder`, `rescueTick`, `evtGo` |
 
 ## Kernsysteme
 
@@ -54,3 +55,10 @@ Stand 06.12.2026. Browser-Prototyp (three.js r128 von cdnjs), ohne Build-Schritt
 - `node tests/screenshot.js [Welt]` speichert ein Bild vom Lager nach `tests/out/`.
 
 Öffnet man die Datei direkt von der Festplatte (`file://`), lädt der Browser die Aufnahmen in `sounds/` nicht. Dann bleibt es bei synthetischem Ton.
+
+## Ergänzungen (06.12. abends)
+- Werkzeuge werden sichtbar aus der Ablage geholt (Job-Phase `holen`, `TOOLFOR`, `o.tool`), abends am Feuer zurückgelegt; Tempo-Boni hängen am getragenen Werkzeug.
+- Haltbarkeit über `shelf(k)` (nicht direkt `SHELF`), Fliegen in `fliesTick`, Fackel `o.torch` im Halbdunkel, Nachzügler nachts ohne Licht: Wolfsgefahr.
+- Schlafplätze (`bedsPlan`) mit Abstand, nie auf Stapel/Vorrat/Ablage/Steinen. Schwangerschaft `o.due/o.dueS` mit wachsendem Bauch.
+- Klappbuch mit Reitern (Aktionen · Fähigkeiten & Bedürfnisse · Aufträge), Wissen am Feuer mit Reitern je Wissensgebiet.
+- Echte CC0-Aufnahmen in `sounds/` (Quellen in `sounds/QUELLEN.md`), abgespielt mit `auShot`.

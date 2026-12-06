@@ -1,6 +1,7 @@
 // ---------- Nacht: Wache, Schlafplätze, Wölfe, Glühwürmchen, Nachwuchs (Entwurf Kap. 9.3/9.4) ----------
 const KIDN=['Ayo','Nuri','Esa','Tilo','Mara','Ivo','Lena','Oki','Sami','Runa','Edo','Pia'];
-function evt(txt,ic){const e=document.getElementById('evt');if(!e)return;e.innerHTML=(IC[ic]||'')+'<span></span>';e.querySelector('span').textContent=txt;e.hidden=false;clearTimeout(evt.t);evt.t=setTimeout(()=>e.hidden=true,9000)}
+const EVT={d:null};
+function evt(txt,ic,d){const e=document.getElementById('evt');if(!e)return;if(!d&&settlers){const q=settlers.list.find(q=>txt.includes(q.name));d=q?q.d:null}EVT.d=d?d.clone():null;e.style.cursor=EVT.d?'pointer':'';e.innerHTML=(IC[ic]||'')+'<span></span>';e.querySelector('span').textContent=txt;e.hidden=false;clearTimeout(evt.t);evt.t=setTimeout(()=>e.hidden=true,9000)}
 function nightSetup(S){const B=S.B,fire=S.fire,mk=(geo,p,mat)=>{const m=new THREE.Mesh(geo,mat||animMat);m.frustumCulled=false;p.add(m);return m};
   S.pileSpot={pos:S.pile,stand:S.pile.clone().lerp(fire,.3).normalize(),resv:null,bad:-99};S.fireStand=fire.clone().lerp(S.pile,.0006/fire.distanceTo(S.pile)).normalize();
   // Wölfe: grau, buschiger Schwanz; Augen leuchten im Dunkeln (eigenes Material, wird nicht abgedunkelt)
@@ -42,9 +43,14 @@ function trystTick(S,dt,t,tod,day,night){const T=S.tryst;
 function bedsPlan(S){const B=S.B,fire=S.fire,ad=S.list.filter(q=>q.kind!=='kind'&&q!==S.guard),men=ad.filter(q=>q.sex==='m'),wo=ad.filter(q=>q.sex==='w'),groups=[];
   for(const m of men){let w=m.partner&&wo.includes(m.partner)?m.partner:wo.find(q=>!q.partner||!ad.includes(q.partner));if(w){m.partner=w;w.partner=m;wo.splice(wo.indexOf(w),1);groups.push([m,w])}else groups.push([m])}
   for(const w of wo)groups.push([w]);S.pairs=groups.filter(g=>g.length===2);S.beds=new Map();
-  groups.forEach((g,k)=>{const a=k/groups.length*6.283+.35,c=Math.cos(a),sn=Math.sin(a),r=.00108;const kids=S.list.filter(q=>q.kind==='kind'&&g.includes(q.mother));
-    [...g,...kids].forEach((q,i)=>{const off=(i-(g.length+kids.length-1)/2)*.00016;S.beds.set(q,offsetDir(fire,B,c*r-sn*off,sn*r+c*off))})})
-  S.list.filter(q=>q.kind==='kind'&&!S.beds.has(q)).forEach((q,i)=>S.beds.set(q,offsetDir(fire,B,-.00055-i*.00016,.00095)))}
+  // Schlafplätze: jeder für sich (Paare nebeneinander, aber mit Abstand), nie auf Steinen, Holzstapel, Vorrat oder Ablage
+  const used=[],blk=[[S.pile,.00045],[S.foodSpot,.0005],[S.mgStand,.0005]];if(S.mgG){const v=offsetDir(S.pile,B,0,.00055);blk.push([v,.0005])}
+  for(const r of startProps.obst||[])blk.push([r.d,r.r+.00035]);for(const q of S.mats||[])blk.push([q.pos,.00035]);for(const q of S.srcs||[])blk.push([q.pos,.0003]);
+  const free=d=>walkable(d,faceOf(d,S.ff),null,1)&&blk.every(([p,r])=>!p||p.distanceTo(d)>r)&&used.every(u=>u.distanceTo(d)>.00042);
+  const place=(a0,kid)=>{for(const r of kid?[.0009,.0012,.0015,.0018]:[.00108,.00135,.0016,.0019])for(let k=0;k<24;k++){const a=a0+(k%2?1:-1)*Math.ceil(k/2)*.13,d=offsetDir(fire,B,Math.cos(a)*r,Math.sin(a)*r);if(free(d)){used.push(d);return d}}const d=offsetDir(fire,B,Math.cos(a0)*.0021,Math.sin(a0)*.0021);used.push(d);return d};
+  groups.forEach((g,k)=>{const a=k/groups.length*6.283+.35;const kids=S.list.filter(q=>q.kind==='kind'&&g.includes(q.mother));
+    [...g,...kids].forEach((q,i)=>S.beds.set(q,place(a+(i-(g.length+kids.length-1)/2)*.42,q.kind==='kind')))})
+  S.list.filter(q=>q.kind==='kind'&&!S.beds.has(q)).forEach((q,i)=>S.beds.set(q,place(2+i*.5,true)))}
 function spawnChild(S,mother,father){const sex=S.rnd()<.5?'m':'w',name=KIDN[(S.kidN=(S.kidN||0)+1)%KIDN.length];
   const o=S.build(sex,mother.hairC||'#4a3020',S.tun[S.list.indexOf(mother)%5]||'#8a5a3a',true);o.g.scale.setScalar(.0005*.5);
   Object.assign(o,{d:offsetDir(mother.d,S.B,.0002,0),st:'idle',tm:1,seat:S.rnd()*6.283,sex,name,kind:'kind',mother,father,born:S.day,hun:20});S.list.push(o);S.beds=null;
@@ -59,7 +65,7 @@ function nightTick(S,dt,t,tod,day,night,evening){if(!S.wolves)nightSetup(S);
   if(S.fireOut&&S.fuel>0){S.fireOut=false;evt('Das Feuer brennt wieder. Die Wölfe weichen zurück','feuer')}
   if(night&&S.fireOut)wolfAttack(S,dt);
   // Morgen: Nachwuchs nur bei Mann und Frau, die nebeneinander geschlafen haben, und wenn alle Bedürfnisse erfüllt waren (Feuer brannte, keine Gefahr)
-  if(S.dawnOf!==day&&!night&&S.nightOf===day-1){S.dawnOf=day;if(!S.danger&&S.list.length<12)for(const [m,w] of S.trystDone||[]){if(!w.due&&S.rnd()<.6)w.due=day+2+Math.floor(S.rnd()*2),w.dueF=m}S.trystDone=[]}
+  if(S.dawnOf!==day&&!night&&S.nightOf===day-1){S.dawnOf=day;if(!S.danger&&S.list.length<12)for(const [m,w] of S.trystDone||[]){if(!w.due&&S.rnd()<.6)w.due=day+4+Math.floor(S.rnd()*2),w.dueS=day,w.dueF=m}S.trystDone=[]}
   if(!night&&!evening)for(const w of S.list)if(w.due&&w.due<=day){if(S.danger){w.due=day+1;continue}spawnChild(S,w,w.dueF);w.due=0} // nach unsicherer Nacht keine Geburt
   for(const o of S.list)if(o.kind==='kind'){const age=day-o.born;o.g.scale.setScalar(.0005*(.5+.4*Math.min(1,age/6)));if(age>=6&&!night)growUp(S,o)}
   // Wölfe: nachts am Rand des Lichtkreises; ohne Feuer kommen sie nah heran; am Morgen ziehen sie ab

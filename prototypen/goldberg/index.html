@@ -36,7 +36,7 @@ body.clean .bar,body.clean .info,body.clean .legend{display:none!important}
 .snd:focus-visible{outline:2px solid #fff;outline-offset:2px}
 body.clean .snd{display:none}
 .evt{position:fixed;left:50%;transform:translateX(-50%);top:max(14px,env(safe-area-inset-top));z-index:7;display:flex;align-items:center;gap:10px;max-width:calc(100% - 24px);padding:10px 16px;background:rgba(18,20,24,.86);color:#f4f1ea;border:1px solid rgba(255,255,255,.3);border-radius:16px;font:600 15px/1.3 system-ui,sans-serif}
-.evt[hidden]{display:none}.evt svg{flex:none}
+.evt[hidden]{display:none}.evt{cursor:pointer}.evt svg{flex:none}
 .disc{position:fixed;left:50%;transform:translateX(-50%);top:calc(max(14px,env(safe-area-inset-top)) + 64px);z-index:8;display:flex;align-items:center;gap:10px;max-width:calc(100% - 24px);padding:8px 8px 8px 14px;background:rgba(18,20,24,.9);color:#f4f1ea;border:2px solid #f4f1ea;border-radius:16px;font:600 15px/1.3 system-ui,sans-serif}
 .disc[hidden]{display:none}.disc svg{flex:none}.disc small{display:block;font-weight:400;opacity:.85}.disc button{flex:none;white-space:nowrap;min-height:44px;min-width:44px;padding:0 14px;border-radius:12px;border:1px solid rgba(255,255,255,.5);background:rgba(255,255,255,.12);color:inherit;font:600 15px system-ui,sans-serif}.disc button.go{background:#f4f1ea;color:#141210}
 .wb{position:fixed;left:50%;top:50%;transform:translate(-50%,-50%);z-index:9;width:min(620px,calc(100% - 24px));max-height:min(80vh,760px);display:flex;flex-direction:column;background:rgba(22,19,16,.94);color:#f4f1ea;border:2px solid rgba(244,241,234,.7);border-radius:18px;font:15px/1.35 system-ui,sans-serif;box-shadow:0 10px 40px rgba(0,0,0,.5)}
@@ -46,6 +46,7 @@ body.clean .snd{display:none}
 .wbRow{display:flex;align-items:center;gap:10px;justify-content:space-between;padding:7px 10px;margin:4px 0 4px 30px;border-radius:10px;border:1px solid rgba(255,255,255,.35)}.wbRow.g0{border-style:dotted}.wbRow.g1{border-style:dashed;font-style:italic}.wbRow.g3{border-width:2px}
 .wbRow .gew{flex:none;display:inline-flex;align-items:center;gap:4px;font-size:12px;font-weight:600;font-style:normal;padding:2px 8px 2px 4px;border:1px solid rgba(255,255,255,.55);border-radius:20px}.wbRow .gew svg{width:16px;height:16px}
 .wbSave{display:flex;gap:6px;flex-wrap:wrap;margin-bottom:8px}.wbSave button{min-height:44px;padding:0 12px;border-radius:10px;border:1px solid rgba(255,255,255,.45);background:rgba(255,255,255,.1);color:#f4f1ea;font:600 13px system-ui,sans-serif}
+.wbTabs{display:flex;flex-wrap:wrap;gap:6px;padding:10px 12px 0}.wbTab{display:inline-flex;align-items:center;gap:6px;min-height:44px;padding:0 12px 0 8px;border-radius:12px 12px 4px 4px;border:1px solid rgba(255,255,255,.4);background:rgba(255,255,255,.06);color:#f4f1ea;font:600 14px system-ui,sans-serif}.wbTab svg{width:20px;height:20px}.wbTab small{font-weight:400;opacity:.8;font-size:12px;border:1px solid rgba(255,255,255,.4);border-radius:10px;padding:0 6px}.wbTab.on{background:rgba(255,255,255,.22);border-width:2px;text-decoration:underline;text-underline-offset:4px}
 .wbDing b{display:block}.wbDing small{display:block;opacity:.85;font-size:13px}
 .wb footer{padding:8px 16px 12px;font-size:12px;opacity:.75;border-top:1px solid rgba(255,255,255,.15)}
 .kb{position:fixed;left:50%;transform:translateX(-50%);bottom:max(10px,env(safe-area-inset-bottom));width:min(760px,calc(100% - 20px));z-index:6;background:rgba(18,20,24,.86);color:#f4f1ea;border:1px solid rgba(255,255,255,.22);border-radius:18px;padding:12px;font:15px/1.3 system-ui,sans-serif;backdrop-filter:blur(10px);-webkit-backdrop-filter:blur(10px)}
@@ -58,6 +59,7 @@ body.clean .snd{display:none}
 .kb-o[aria-pressed=true]{border:2px solid #fff;background:rgba(255,255,255,.18);font-weight:600}
 .kb-o[aria-pressed=true]::after{content:"✓";margin-left:auto;font-weight:700}
 .kb-o:disabled{opacity:.45;text-decoration:line-through}
+.kbTabs{padding:0 0 10px}.kbPane{max-height:46vh;overflow-y:auto;display:flex;flex-direction:column;gap:6px;margin-bottom:10px}.kbP{border:1px solid rgba(255,255,255,.25);border-radius:12px;padding:8px 10px}.kbP b{display:block;margin-bottom:4px}.kbN{display:grid;grid-template-columns:150px 1fr 76px;gap:8px;align-items:center;font-size:14px;margin:3px 0}.kbBar{height:10px;border:1px solid rgba(255,255,255,.6);border-radius:6px;overflow:hidden;background:repeating-linear-gradient(45deg,transparent 0 4px,rgba(255,255,255,.08) 4px 8px)}.kbBar i{display:block;height:100%;background:#f4f1ea}.kbN em{font-style:normal;font-size:12px;opacity:.85;text-align:right}
 .kb-satz{margin:10px 2px 8px;font-size:16px;font-weight:600}
 .kb-act{display:flex;gap:8px;flex-wrap:wrap}
 .kb-b{min-height:44px;padding:0 16px;border-radius:12px;border:1px solid rgba(255,255,255,.3);background:rgba(255,255,255,.1);color:#f4f1ea;font:600 15px system-ui,sans-serif;cursor:pointer}
@@ -66,6 +68,7 @@ body.clean .snd{display:none}
 .kbhint{position:fixed;left:50%;transform:translateX(-50%);bottom:max(14px,env(safe-area-inset-bottom));z-index:6;display:flex;align-items:center;gap:12px;padding:8px 8px 8px 16px;background:rgba(18,20,24,.86);color:#f4f1ea;border:1px solid rgba(255,255,255,.25);border-radius:16px;font:600 15px system-ui,sans-serif;max-width:calc(100% - 20px)}
 .kblbl{position:fixed;z-index:4;transform:translate(-50%,-100%);pointer-events:none;padding:4px 9px;background:rgba(18,20,24,.78);color:#f4f1ea;border:1px solid rgba(255,255,255,.3);border-radius:10px;font:600 13px/1.25 system-ui,sans-serif;white-space:nowrap;text-align:center}
 .kblbl small{display:block;font-weight:400;opacity:.85}
+.kbsx svg{width:15px;height:15px;vertical-align:-3px}
 .oinfo{position:fixed;z-index:5;transform:translate(-50%,calc(-100% - 14px));pointer-events:none;padding:7px 11px;background:rgba(18,20,24,.88);color:#f4f1ea;border:1px solid rgba(255,255,255,.4);border-radius:12px;font:600 14px/1.3 system-ui,sans-serif;text-align:center;max-width:280px;transition:opacity .4s}.oinfo.off{opacity:0}.oinfo small{display:block;font-weight:400;opacity:.85;margin-top:2px}
 .oinfo .tags{display:flex;flex-wrap:wrap;gap:5px;justify-content:center;margin-top:5px}.oinfo .tag{display:inline-flex;align-items:center;gap:4px;padding:2px 8px 2px 5px;border:1px solid rgba(255,255,255,.55);border-radius:20px;font-weight:600;font-size:12px}.oinfo .tag svg{width:16px;height:16px}
 @media(max-width:600px){.kb-cols{grid-template-columns:minmax(0,1fr)}.kb-list{flex-direction:row;flex-wrap:wrap;max-height:none}.kb-o{flex:1 1 auto}}
@@ -87,19 +90,22 @@ body:not(.clean) .snd{top:auto;bottom:max(12px,env(safe-area-inset-bottom));righ
 </div>
 <button id="snd" class="snd" aria-pressed="false" aria-label="Ton"><svg viewBox="0 0 24 24" width="22" height="22" aria-hidden="true"><path d="M4 9h4l5-4v14l-5-4H4z" fill="currentColor"/><g class="wv" style="display:none" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M16 9a4 4 0 0 1 0 6"/><path d="M18.5 6.5a7.5 7.5 0 0 1 0 11"/></g><g class="x" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M16 9l5 6M21 9l-5 6"/></g></svg><span>Ton einschalten</span></button>
 <div id="kb" class="kb" hidden role="dialog" aria-label="Klappbuch: Auftrag geben">
-  <div class="kb-cols">
+  <div id="kbTabs" class="wbTabs kbTabs" role="tablist"><button class="wbTab" data-t="akt" role="tab">Aktionen</button><button class="wbTab" data-t="zust" role="tab">Fähigkeiten &amp; Bedürfnisse</button><button class="wbTab" data-t="auf" role="tab">Aufträge</button></div>
+  <div id="kbPane" class="kbPane" hidden></div>
+  <div id="kbAkt"><div class="kb-cols">
     <div id="kbWer" hidden></div>
     <section><h3 id="kbWerT">Tut</h3><div id="kbTut" class="kb-list kb-two"></div></section>
     <section><h3>Was / Wo</h3><div id="kbWo" class="kb-list"></div></section>
   </div>
   <p id="kbSatz" class="kb-satz"></p>
-  <div class="kb-act"><button id="kbOk" class="kb-b kb-ok">✓ Auftrag erteilen</button><button id="kbNo" class="kb-b">✗ Schließen</button></div>
+  <div class="kb-act"><button id="kbOk" class="kb-b kb-ok">✓ Auftrag erteilen</button><button id="kbNo" class="kb-b">✗ Schließen</button></div></div>
+  <div id="kbAct2" class="kb-act" hidden><button id="kbNo2" class="kb-b">✗ Schließen</button></div>
 </div>
 <div id="kbHint" class="kbhint" hidden><span id="kbHintT">Tippe auf das Ziel</span><button id="kbHintX" class="kb-b">✗ Abbrechen</button></div>
 <div id="kbLbl" class="kblbl" hidden></div>
 <div id="oinfo" class="oinfo off" hidden role="status" aria-live="polite"></div>
 <div id="evt" class="evt" hidden role="status" aria-live="polite"></div>
-<div id="wb" class="wb" hidden role="dialog" aria-label="Wissen der Gruppe"><header><div><b>Wissen am Feuer</b><small id="wbFire"></small></div><button id="wbX" aria-label="Schließen">✕ Schließen</button></header><div id="wbBody" class="wbBody"></div><footer><div class="wbSave"><button id="wbCopy">Spielstand kopieren</button><button id="wbPaste">Spielstand einfügen</button><button id="wbNew">Neue Welt</button></div>Jede Zeile zeigt mit Symbol und Wort, wie sicher sich die Gruppe ist. Erneut aufs Feuer tippen schließt das Buch.</footer></div>
+<div id="wb" class="wb" hidden role="dialog" aria-label="Wissen der Gruppe"><header><div><b>Wissen am Feuer</b><small id="wbFire"></small></div><button id="wbX" aria-label="Schließen">✕ Schließen</button></header><div id="wbTabs" class="wbTabs" role="tablist"></div><div id="wbBody" class="wbBody"></div><footer><div class="wbSave"><button id="wbCopy">Spielstand kopieren</button><button id="wbPaste">Spielstand einfügen</button><button id="wbNew">Neue Welt</button></div>Jede Zeile zeigt mit Symbol und Wort, wie sicher sich die Gruppe ist. Erneut aufs Feuer tippen schließt das Buch.</footer></div>
 <div id="disc" class="disc" hidden role="status" aria-live="polite"><span id="discIc"></span><span id="discT"></span><button class="go" id="discGo">Gehe zu</button><button id="discX" aria-label="Schließen">✕ Schließen</button></div>
 <div id="seedLbl" class="seedlbl" aria-live="polite"></div>
 <div class="info" id="info"><b>Wird geladen …</b></div>
@@ -120,5 +126,6 @@ body:not(.clean) .snd{top:auto;bottom:max(12px,env(safe-area-inset-bottom));righ
 <script src="js/13-wissen.js"></script>
 <script src="js/14-spielstand.js"></script>
 <script src="js/15-jagd.js"></script>
+<script src="js/16-hilfe.js"></script>
 </body>
 </html>
