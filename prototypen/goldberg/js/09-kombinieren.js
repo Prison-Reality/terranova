@@ -1,10 +1,10 @@
 // ---------- Rohstoffe und Kombinieren (frei): bis zu drei Dinge zusammen probieren; Bekanntes stellt die Gruppe danach selbst her ----------
-const ITEM={holz:'Holz',stein:'Stein',fasern:'Fasern',schnur:'Schnur',faustkeil:'Faustkeil',grabstock:'Grabstock',beutel:'Beutel',korb:'Korb',deckel:'Geflecht',fleisch:'Fleisch',speer:'Speer',schmuck:'Kette',wasser:'Wasser',beeren:'Beeren',obst:'Obst',pilze:'Pilze',wurzeln:'Wurzeln',brei:'Brei'};
-const MIXABLE=['holz','stein','fasern','schnur','faustkeil','grabstock','beutel','speer','beeren','obst','pilze','wurzeln'];
+const ITEM={feuer:'Feuer',braten:'Gebratenes',holz:'Holz',stein:'Stein',fasern:'Fasern',schnur:'Schnur',faustkeil:'Faustkeil',grabstock:'Grabstock',beutel:'Beutel',korb:'Korb',deckel:'Geflecht',fleisch:'Fleisch',speer:'Speer',schmuck:'Kette',wasser:'Wasser',beeren:'Beeren',obst:'Obst',pilze:'Pilze',wurzeln:'Wurzeln',brei:'Brei'};
+const MIXABLE=['feuer','holz','stein','fasern','schnur','faustkeil','grabstock','beutel','speer','beeren','obst','pilze','wurzeln','fleisch'];
 // Rezepte: Schlüssel = sortierte Zutaten. keep = bleibt erhalten (Werkzeug), bau = Abschnitt am Lager
 const REZ={'stein+stein':{r:'faustkeil',t:'Faustkeil',keep:[]},'faustkeil+holz':{r:'grabstock',t:'Grabstock',keep:['faustkeil']},'fasern+fasern':{r:'schnur',t:'Schnur',keep:[]},
   'fasern+fasern+schnur':{r:'beutel',t:'Beutel',keep:[]},'fasern+fasern+fasern':{r:'korb',t:'Korb',keep:[]},'holz+schnur+stein':{r:'speer',t:'Speer',keep:[]},'faustkeil+holz+schnur':{r:'speer',t:'Speer',keep:['faustkeil']},
-  'fasern+holz':{r:'windschirm',t:'Windschirm',keep:[],bau:true},'holz+schnur':{r:'windschirm',t:'Windschirm',keep:[],bau:true},'fasern+stein':{r:'schmuck',t:'Kette',keep:[]},'fasern+holz+schnur':{r:'deckel',t:'Geflecht',keep:[]},
+  'fasern+holz':{r:'windschirm',t:'Windschirm',keep:[],bau:true},'holz+schnur':{r:'windschirm',t:'Windschirm',keep:[],bau:true},'fasern+stein':{r:'schmuck',t:'Kette',keep:[]},'fasern+holz+schnur':{r:'deckel',t:'Geflecht',keep:[]},'feuer+fleisch':{r:'braten',t:'Gebratenes',keep:['feuer']},'feuer+wurzeln':{r:'braten',t:'Gebratenes',keep:['feuer']},
   'beeren+wurzeln':{r:'brei',t:'Brei',keep:[]},'beeren+obst':{r:'brei',t:'Brei',keep:[]},'obst+wurzeln':{r:'brei',t:'Brei',keep:[]},'pilze+wurzeln':{r:'brei',t:'Brei',keep:[]}};
 const NIX=['Es hält nicht zusammen','Ein hübsches Muster, sonst nichts','Das passt nicht zusammen','Nichts Brauchbares dabei','Sieht lustig aus, nützt aber nichts'];
 // Eigene Formen für Hergestelltes (Hand und Ablage): [typ, sx,sy,sz, x,y,z, farbe, rotX, rotZ]; typ: sph, cone, cyl, torus
@@ -25,8 +25,8 @@ const SHAPE={faustkeil:[['sph',.15,.15,.08,0,0,0,'#77736b'],['cone',.15,.2,.08,0
 // liegend in der Ablage: lange Dinge flach hinlegen
 const LIE={grabstock:1,speer:1,faustkeil:1};
 function shapeAt(k,x,y,z,lie){return SHAPE[k].map(p=>{const q=p.slice();if(lie){const [t,sx,sy,sz,px,py,pz,col,rx,rz]=q;return [t,sx,sy,sz,x+px,y+.04+(-pz),z+py,col,(rx||0)+Math.PI/2,rz]}q[4]+=x;q[5]+=y+(k==='beutel'||k==='wasser'?.13:k==='korb'?.11:k==='schnur'?.02:0);q[6]+=z;return q})}
-function invN(k){const S=settlers;if(!S)return 0;if(k==='holz')return Math.floor(S.wood);if(FOOD[k])return S.food[k]||0;return (S.inv&&S.inv[k])||0}
-function invAdd(k,n){const S=settlers;if(k==='holz'){S.wood=Math.max(0,S.wood+n);return}
+function invN(k){const S=settlers;if(!S)return 0;if(k==='feuer')return S.fl>.03?1:0;if(k==='holz')return Math.floor(S.wood);if(FOOD[k])return S.food[k]||0;return (S.inv&&S.inv[k])||0}
+function invAdd(k,n){const S=settlers;if(k==='feuer')return;if(k==='holz'){S.wood=Math.max(0,S.wood+n);return}
   if(FOOD[k]){const a=S.store[k];if(n>0)for(let i=0;i<n;i++)a.push({d:S.day,g:false});else for(let i=0;i<-n&&a.length;i++){const j=a.findIndex(x=>!x.g);a.splice(j<0?0:j,1)}S.food[k]=a.length;foodStore(S);return}
   if(n>0)learn('m:'+k);S.inv[k]=Math.max(0,(S.inv[k]||0)+n);matShow(S)}
 function mixKey(m){return m.slice().sort().join('+')}
@@ -39,7 +39,7 @@ function mixDone(o,m,S){const key=mixKey(m),R=REZ[key];
   if(!S.rez.has(key)){const first=![...S.rez].some(k=>REZ[k].r===R.r);S.rez.add(key);if(first)discover('k:'+R.r,'funke','Neue Erkenntnis: '+R.t,o.name+' hat '+m.map(k=>ITEM[k]).join(' + ')+' kombiniert',o.d)}
   else auSfx('gelingt',o.d)}
 // Erkenntnis durch Tun: Hinweise sammeln, bei der Schwelle probiert der Siedler die Kombination selbst (Entwurf Wissenssystem, Kap. 4)
-const HINT={'stein+stein':{th:6},'faustkeil+holz':{th:5,req:'faustkeil'},'fasern+fasern':{th:6},'fasern+fasern+schnur':{th:6,req:'schnur'},'fasern+holz':{th:5},'fasern+fasern+fasern':{th:7,req:'schnur'},'holz+schnur+stein':{th:6,req:'schnur'},'beeren+wurzeln':{th:7},'fasern+holz+schnur':{th:6,req:'schnur'}};
+const HINT={'stein+stein':{th:6},'faustkeil+holz':{th:5,req:'faustkeil'},'fasern+fasern':{th:6},'fasern+fasern+schnur':{th:6,req:'schnur'},'fasern+holz':{th:5},'fasern+fasern+fasern':{th:7,req:'schnur'},'holz+schnur+stein':{th:6,req:'schnur'},'beeren+wurzeln':{th:7},'fasern+holz+schnur':{th:6,req:'schnur'},'feuer+fleisch':{th:4}};
 function hint(key,v,o){const S=settlers,H=S.hints[key];if(!H||S.rez.has(key)||H.try)return;if(HINT[key].req&&!invN(HINT[key].req)&&!S.rez.has(Object.keys(REZ).find(k=>REZ[k].r===HINT[key].req)))return;
   H.h+=v;if(!H.ahn&&H.h>=H.th*.5){H.ahn=true;H.who=o.name;evt(o.name+' '+['dreht nachdenklich etwas in den Händen','grübelt am Feuer','probiert etwas aus, gibt dann auf'][Math.floor(Math.random()*3)],'frage')}
   if(H.h>=H.th)H.try=o}
@@ -93,7 +93,7 @@ function craftChoices(o,S,t,C){if(!S.inv)return;const busy=k=>S.list.some(q=>q.j
   if(invN('stein')<6&&!busy('stein'))C.push([.38+(S.rez.has('stein+stein')&&invN('faustkeil')<2?.1:0),'rohstoff',()=>jobStart(o,'stein')]);
   if(invN('fasern')<6&&!busy('fasern'))C.push([.37,'rohstoff',()=>jobStart(o,'fasern')]);
   if(invN('speer')>0&&!S.list.some(q=>q.hunt)&&S.list.reduce((s,q)=>s+q.hun,0)/S.list.length>35&&o.kind!=='kind'&&huntPrey(o))C.push([.5,'jagen',()=>huntStart(o)]);
-  const want=[['fasern+fasern+fasern',()=>invN('korb')<1],['stein+stein',()=>invN('faustkeil')<2],['fasern+fasern',()=>invN('schnur')<2],['faustkeil+holz',()=>invN('grabstock')<2&&S.wood>8],['fasern+fasern+schnur',()=>invN('beutel')<1],['fasern+holz',()=>(S.wsN||0)<3&&S.wood>10],['holz+schnur+stein',()=>invN('speer')<1&&S.wood>8],['fasern+holz+schnur',()=>invN('deckel')<1&&S.wood>6&&badKinds(S).length>0]];
+  const want=[['fasern+fasern+fasern',()=>invN('korb')<1],['stein+stein',()=>invN('faustkeil')<2],['fasern+fasern',()=>invN('schnur')<2],['faustkeil+holz',()=>invN('grabstock')<2&&S.wood>8],['fasern+fasern+schnur',()=>invN('beutel')<1],['fasern+holz',()=>(S.wsN||0)<3&&S.wood>10],['holz+schnur+stein',()=>invN('speer')<1&&S.wood>8],['feuer+fleisch',()=>invN('fleisch')>0],['fasern+holz+schnur',()=>invN('deckel')<1&&S.wood>6&&badKinds(S).length>0]];
   for(const [k,f] of want)if(S.rez.has(k)&&f()&&mixHas(k.split('+'))&&!busy('kombinieren')){C.push([.48,'herstellen',()=>mixStart(o,k.split('+'))]);break}
   if(invN('beutel')>0&&invN('wasser')<S.list.length*1.5&&!busy('wasser'))C.push([.46,'wasser',()=>jobStart(o,'wasser')])}
 // Hinweise aus dem Alltag

@@ -27,7 +27,7 @@ const KB={mix:[],open:false,wer:null,tut:'feuerholz',wo:'naechst',wait:false,sel
 const $=id=>document.getElementById(id);
 function kbNight(){if(!settlers)return false;const tod=(settlers.clock/DAY+.08)%1;return tod>.66}
 function kbAd(){return settlers.list.filter(o=>o.kind!=='kind')}
-function kbWho(){return KB.wer==='alle'?kbAd():kbAd().filter(o=>o.name===KB.wer)}
+function kbWho(){if(KB.kid)return [KB.kid];return KB.wer==='alle'?kbAd():kbAd().filter(o=>o.name===KB.wer)}
 function kbWerT(){const o=settlers.list.find(q=>q.name===KB.wer),e=$('kbWerT');if(!o){e.textContent='Tut';return}const p=[];  /* Name steht am Siedler; hier nur, was er gerade hält oder trägt */
   if(o.thM&&o.thM.visible&&WIRK[o.thK])p.push('hält '+ITEM[o.thK]+': '+WIRK[o.thK][0]);if(o.schmuck)p.push('trägt eine Kette: '+WIRK.schmuck[0]);e.textContent=p.length?'Tut · '+p.join(' · '):'Tut'}
 function kbRender(){if(!settlers)return;const T=TUT[KB.tut];if(!T.wo.some(w=>w[0]===KB.wo))KB.wo=T.wo[0][0];
@@ -36,7 +36,7 @@ function kbRender(){if(!settlers)return;const T=TUT[KB.tut];if(!T.wo.some(w=>w[0
   $('kbWer').innerHTML=(solo?[KB.sel]:kbAd()).map(o=>btn('wer',o.name,`${IC[o.sex]}<span>${o.name}<small>${o.due?'erwartet ein Kind · ':''}${kbDoing(o)} · ${hunTxt(o)}</small></span>`,KB.wer===o.name)).join('')+(solo?'':btn('wer','alle',`${IC.alle}<span>Alle</span>`,KB.wer==='alle'));
   kbWerT();kbPane();
   $('kbTut').innerHTML=Object.entries(TUT).map(([k,v])=>btn('tut',k,`${IC[v.ic]}<span>${v.t}</span>`,KB.tut===k)).join('');
-  if(KB.tut==='kombinieren'){const cnt=k=>KB.mix.filter(x=>x===k).length;$('kbWo').innerHTML=MIXABLE.filter(k=>invN(k)>0).map(k=>btn('mix',k,`<span>${ITEM[k]}<small>${invN(k)} da${cnt(k)?' · gewählt '+cnt(k):''}</small></span>`,cnt(k)>0)).join('')+(KB.mix.length?btn('mixclr','-','<span>✕ Auswahl leeren</span>',false):'')||'<span class="kb-none">Noch nichts zum Kombinieren auf Lager</span>'}
+  if(KB.tut==='kombinieren'){const cnt=k=>KB.mix.filter(x=>x===k).length;$('kbWo').innerHTML=MIXABLE.filter(k=>invN(k)>0).map(k=>btn('mix',k,`<span>${ITEM[k]}<small>${k==='feuer'?'brennt':invN(k)+' da'}${cnt(k)?' · gewählt '+cnt(k):''}</small></span>`,cnt(k)>0)).join('')+(KB.mix.length?btn('mixclr','-','<span>✕ Auswahl leeren</span>',false):'')||'<span class="kb-none">Noch nichts zum Kombinieren auf Lager</span>'}
   else $('kbWo').innerHTML=T.wo.map(([k,t])=>btn('wo',k,`<span>${t}</span>`,KB.wo===k)).join('');
   const alle=KB.wer==='alle',w=T.wo.find(x=>x[0]===KB.wo),night=kbNight()&&!T.nacht;
   const mixT=KB.tut==='kombinieren',wer=alle?kbAd()[0].name:KB.wer;
@@ -45,7 +45,7 @@ function kbRender(){if(!settlers)return;const T=TUT[KB.tut];if(!T.wo.some(w=>w[0
 function kbDoing(o){const T=settlers&&settlers.tryst;if(T&&(o===T.m||o===T.w))return 'zu zweit unter dem Fell';if(o.st==='sleep')return 'schläft';if(o.st==='nap')return (o.krank||0)>35?'liegt und erholt sich':'ruht sich aus';if(o.st==='sit')return o.eatA>0?'isst am Feuer':o===settlers.guard&&kbNight()?'hält Wache':'sitzt am Feuer';if(o.st==='home')return o.torch?'geht mit Fackel zum Feuer':'geht zum Feuer';const j=o.job,O=o.order;if(j&&j.ph==='holen')return 'holt '+ITEM[j.tool];
   if(j&&j.a.id==='nachlegen')return 'legt Holz nach';if(j&&j.a.id==='essen')return 'geht essen';if(j&&j.a.id==='kombinieren')return j.ph==='arbeiten'?'probiert: '+j.mix.map(k=>ITEM[k]).join(' + '):'setzt sich ans Feuer';if(j&&j.a.mat)return j.a.doing[j.ph==='tragen'||j.ph==='abliefern'?2:j.ph==='arbeiten'?1:0]+(j.load?' ('+j.load+'/'+j.a.kap+')':'');if(j&&j.a.id==='trinken')return j.ph==='arbeiten'?'trinkt':'geht trinken';if(j&&j.a.id==='plaudern')return j.ph==='arbeiten'?'plaudert':'geht zu jemandem';if(j&&j.a.food)return j.a.doing[j.ph==='tragen'||j.ph==='abliefern'?2:j.ph==='arbeiten'?1:0]+(j.load?' ('+j.load+'/'+j.a.kap+')':'');if(j)return (j.ph==='tragen'||j.ph==='abliefern'?'bringt Holz zum Feuer':j.ph==='arbeiten'?'hebt Äste auf':'holt Feuerholz')+(j.load?' ('+j.load+'/'+j.a.kap+')':'');
   if(O&&O.tut==='gehen')return O.arr?'wartet dort':'geht zum Ziel';if(O&&O.tut==='erkunden')return 'erkundet (Auftrag)';return 'erkundet'}
-function kbOpen(o){KB.open=true;KB.tab='akt';KB.wer=o?o.name:KB.wer||settlers.list[0].name;KB.sel=o||KB.sel;$('kb').hidden=false;$('kbHint').hidden=true;KB.wait=false;kbRender()}
+function kbOpen(o){KB.open=true;KB.kid=o&&o.kind==='kind'?o:null;KB.tab=KB.kid?'zust':'akt';$('kbTabs').querySelector('[data-t=akt]').hidden=!!KB.kid;if(KB.kid){KB.sel=o;$('kb').hidden=false;$('kbHint').hidden=true;KB.wait=false;kbPane();return}KB.wer=o?o.name:KB.wer||settlers.list[0].name;KB.sel=o||KB.sel;$('kb').hidden=false;$('kbHint').hidden=true;KB.wait=false;kbRender()}
 function kbClose(){KB.open=false;KB.wait=false;$('kb').hidden=true;$('kbHint').hidden=true}
 function kbHint(t){$('kbHintT').textContent=t;$('kbHint').hidden=false;$('kb').hidden=true}
 $('kb').addEventListener('click',e=>{const b=e.target.closest('.kb-o');if(!b)return;const g=b.dataset.g,v=b.dataset.v;
@@ -56,7 +56,7 @@ KB.tab='akt';for(const b of $('kbTabs').querySelectorAll('.wbTab'))b.onclick=e=>
 const NEEDN={hun:'Hunger',dur:'Durst',mud:'Müdigkeit',kalt:'Kälte',angst:'Angst',allein:'Einsamkeit',nahe:'Sehnsucht',krank:'Krankheit'};
 const lvl=n=>n>=8?'sicher':n>=4?'geübt':n>=1?'übt noch':'ungeübt';
 function kbPane(){const akt=KB.tab==='akt';for(const b of $('kbTabs').querySelectorAll('.wbTab')){const on=b.dataset.t===KB.tab;b.classList.toggle('on',on);b.setAttribute('aria-selected',on)}
-  $('kbAkt').hidden=!akt;$('kbAct2').hidden=akt;const P=$('kbPane');P.hidden=akt;if(akt)return;const S=settlers,who=KB.wer==='alle'?kbAd():kbWho(),esc=s=>String(s).replace(/[<&>]/g,c=>({'<':'&lt;','&':'&amp;','>':'&gt;'})[c]);
+  $('kbAkt').hidden=!akt;$('kbAct2').hidden=akt;const P=$('kbPane');P.hidden=akt;if(akt)return;const S=settlers,who=KB.kid?[KB.kid]:KB.wer==='alle'?kbAd():kbWho(),esc=s=>String(s).replace(/[<&>]/g,c=>({'<':'&lt;','&':'&amp;','>':'&gt;'})[c]);
   if(KB.tab==='zust')P.innerHTML=who.map(o=>{const sk=o.sk||{},w=(o.wounds||[]).length;
     return `<div class="kbP"><b>${IC[o.sex]} ${esc(o.name)}${o.kind==='kind'?' (Kind)':''}${o.due?' · erwartet ein Kind':''}</b>`+NEEDS.map(([k,t])=>{const v=Math.round(o[k]||0);return `<div class="kbN"><span>${NEEDN[k]}</span><span class="kbBar" aria-hidden="true"><i style="width:${v}%"></i></span><em>${v} ${v>85?'sehr hoch':v>50?'hoch':'gering'}</em></div>`}).join('')+
       `<div class="kbN"><span>Speer werfen</span><span></span><em>${lvl(sk.wurf||0)}</em></div><div class="kbN"><span>Speer stechen</span><span></span><em>${lvl(sk.stich||0)}</em></div>`+
@@ -99,7 +99,7 @@ function orderTap(x,y){if(!settlers||!settlers.G.visible)return false;const S=se
       if(!best){kbHint('Dort gibt es nichts zu essen. Tippe auf einen Beerenbusch, einen Obstbaum, Pilze oder eine Pflanze mit weißer Dolde');return true}kbGive(null,best)}
     else{if(!walkable(d,faceOf(d,S.ff),null,1)){kbHint('Dort kann niemand hin (Wasser oder zu steil). Tippe woanders hin');return true}kbGive(d,null)}
     kbClose();return true}
-  let best=null,bd=46;for(const o of kbAd()){const [sx,sy,z]=scr(o,.0005);if(z>1)continue;const v=Math.hypot(sx-x,sy-y);if(v<bd){bd=v;best=o}}
+  let best=null,bd=46;for(const o of settlers.list){const [sx,sy,z]=scr(o,o.kind==='kind'?.0003:.0005);if(z>1)continue;const v=Math.hypot(sx-x,sy-y);if(v<bd){bd=v;best=o}}
   if(best){KB.sel=best;kbOpen(best);return true}
   if(KB.open||KB.sel){KB.sel=null;kbClose();return true}return objInfo(x,y)}
 // Anzeige: Ring unter dem gewählten Siedler, Namensschild mit Tätigkeit (Text), Zielfahne
