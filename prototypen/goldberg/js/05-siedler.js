@@ -74,7 +74,7 @@ function makeSettlers(){
 }
 function settlerTick(dt,t){
   if(!settlers){if(startProps&&startFx)settlers=makeSettlers();else return}
-  const a=dist-1,vis=a<.03&&view==='biome';settlers.G.visible=vis;const F=startFx,B=F.B,fire=settlers.fire;
+  const a=dist-1,vis=a<.05&&view==='biome';settlers.G.visible=vis;const F=startFx,B=F.B,fire=settlers.fire;
   // Spieluhr: Tag = 6 min, Nacht ist ein Viertel davon und läuft 3x schneller (kurze Nächte)
   const S=settlers;if(!S.food){foodSetup(S);discSetup(S)}if(S.buzz)fliesTick(S,t);fogVisTick(S,t);const tod0=(S.clock/DAY+.08)%1;S.clock+=dt*(tod0>.75?NIGHT_FF:1);
   const tod=(S.clock/DAY+.08)%1,day=Math.floor(S.clock/DAY+.08),night=tod>.75,evening=tod>.66&&!night;

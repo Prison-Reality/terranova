@@ -1,6 +1,7 @@
 // ---------- Gras: instanzierte Halme nur nah an der Kamera ----------
 // Halme liegen auf einem festen Raster in der (ebenen) Facette -> beim Verschieben springt nichts.
-const G_R=.011,G_S=.00011,G_MAX=42000,G_ALT=.019,G_H=.00042;
+const G_R=.014,G_S=.00011,G_MAX=56000,G_ALT=.026, // LOD großzügiger (06.12.): Gras bis 0,026 Höhe, Radius 0,014
+ G_H=.00042;
 let grass=null,gCenter=new THREE.Vector3(9,9,9),gTime=0;
 const grassMat=new THREE.ShaderMaterial({
   uniforms:{grow:{value:1},time:{value:0},camp:{value:new THREE.Vector4(0,0,0,0)},sunL:tMatS.uniforms.sunL,camL:tMatS.uniforms.camL,cenL:{value:new THREE.Vector3()},R:{value:G_R},haze:tMatS.uniforms.haze,...SHU},
@@ -61,7 +62,7 @@ function grassTick(dt){
 }
 
 // ---------- Bäume: instanziert nur nah an der Kamera, weiter weg übernimmt das Kronendach im Terrain-Shader ----------
-const T_R=.016,T_S=.00042,T_ALT=.032,T_H=.0011,T_MAX=12000;
+const T_R=.024,T_S=.00042,T_ALT=.05,T_H=.0011,T_MAX=20000; // Bäume bis 0,05 Höhe, Radius 0,024; Detailbäume bleiben im alten Nahbereich (T_HI)
 let trees=[],tCenter=new THREE.Vector3(9,9,9),treeInfo={n:0,ms:0};
 const treeMat=new THREE.ShaderMaterial({
   uniforms:{grow:{value:1},time:{value:0},sunL:tMatS.uniforms.sunL,camL:tMatS.uniforms.camL,cenL:{value:new THREE.Vector3()},R:{value:T_R},haze:tMatS.uniforms.haze,...SHU},
@@ -124,7 +125,7 @@ function treeGeo(kind){const conifer=kind===1; // Stamm (Sechseck-Prisma) + Kron
   g.setAttribute('part',new THREE.Float32BufferAttribute(A,1));g.setIndex(I);return g;
 }
 // Detailgeometrie für Bäume nahe der Kamera (Radius T_HI um die Kameramitte); weiter weg die einfache Variante
-const T_HI=T_R*.45,TG={};
+const T_HI=.0072,TG={};
 function treeGeoHi(kind){
   const P=[],N=[],A=[],I=[];let hs=(kind*7919+13)>>>0;const r=()=>(hs=Math.imul(hs^hs>>>15,2246822507)>>>0,hs/4294967296);
   const add=(g,part,c,keep)=>{g=g.index?g.toNonIndexed():g;if(!keep)g.computeVertexNormals();const o=P.length/3,p=g.attributes.position.array,n=g.attributes.normal.array,rv=new THREE.Vector3(),m=new THREE.Vector3();
@@ -232,7 +233,7 @@ function buildTrees(C){
 }
 function treeTick(t){
   if(!startProps&&coarse){ensureProps();if(startProps)tCenter.set(9,9,9)} // Bäume neu bauen, damit die Startgebiet-Bäume dabei sind
-  if(rocks){const a=dist-1;rocks.visible=a<.05&&view==='biome';flowers.visible=a<G_ALT&&view==='biome'}
+  if(rocks){const a=dist-1;rocks.visible=a<.07&&view==='biome';flowers.visible=a<G_ALT&&view==='biome'}
   const on=terrainOn&&coarse&&(dist-1)<T_ALT&&view==='biome';
   const gr=on?Math.min(1,Math.max(0,(T_ALT-(dist-1))/(T_ALT*.35))):0;tMatS.uniforms.tGrow.value=gr;
   if(!on){for(const m of trees)m.visible=false;return}
