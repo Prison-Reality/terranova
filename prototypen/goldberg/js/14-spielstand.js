@@ -10,8 +10,8 @@ function saveGather(){const S=settlers;if(!S||!S.food)return null;
   let tr=trail;while(tr.length>6000)tr=tr.filter((_,i)=>i%2===0);
   const trs=tr.map(p=>[p.d.x,p.d.y,p.d.z,p.r].map(x=>Math.round(x*1e6)).join(',')).join(';');
   const L=S.list.map(o=>{const q={name:o.name,sex:o.sex,kind:o.kind,d:v3(o.d),seat:r5(o.seat||0)};for(const k of NEEDK)q[k]=r5(o[k]||0);
-    if(o.wounds&&o.wounds.length)q.wounds=o.wounds.map(w=>({v:r5(w.v),inf:w.inf,day:w.day}));if(o.schmuck)q.schmuck=true;
-    if(o.mother){q.mother=o.mother.name;q.father=o.father&&o.father.name;q.born=o.born}if(o.due){q.due=o.due;q.dueF=o.dueF&&o.dueF.name}return q});
+    if(o.wounds&&o.wounds.length)q.wounds=o.wounds.map(w=>({v:r5(w.v),inf:w.inf,day:w.day}));if(o.schmuck)q.schmuck=true;if(o.sk)q.sk=o.sk;if(o.down)q.down=true;
+    if(o.mother){q.mother=o.mother.name;q.father=o.father&&o.father.name;q.born=o.born}if(o.due){q.due=o.due;q.dueS=o.dueS;q.dueF=o.dueF&&o.dueF.name}return q});
   const H={};for(const k in S.hints)H[k]={h:r5(S.hints[k].h),th:r5(S.hints[k].th),ahn:S.hints[k].ahn,who:S.hints[k].who||null};
   return {v:SAVE_V,seed,at:Date.now(),
     s:{clock:r5(S.clock),day:S.day,wood:r5(S.wood),fuel:r5(S.fuel),fl:r5(S.fl),danger:!!S.danger,fireOut:!!S.fireOut,nightOf:S.nightOf,dawnOf:S.dawnOf,guardDay:S.guardDay,kidN:S.kidN||0,peakE:S.peakE,
@@ -33,7 +33,7 @@ function saveApply(st){const S=settlers;SAVE.applied=true;if(!st||st.seed!==seed
     if(!o){const m=byName[q.mother]||S.list[0];o=S.build(q.sex,m.hairC||'#4a3020',S.tun[S.list.indexOf(m)%5]||'#8a5a3a',q.kind==='kind');o.g.scale.setScalar(.0005*(q.kind==='kind'?.6:.95));
       Object.assign(o,{st:'idle',tm:1,sex:q.sex,name:q.name});S.list.push(o);byName[q.name]=o}
     Object.assign(o,{d:V3(q.d).normalize(),seat:q.seat,kind:q.kind||'adult',st:'idle',tm:1,job:null,order:null,tgt:null,stuck:0});o.f=faceOf(o.d,o.f);
-    for(const k of NEEDK)if(q[k]!=null)o[k]=q[k];o.wounds=(q.wounds||[]).map(w=>({...w}));if(q.schmuck)o.schmuck=true;if(q.born!=null)o.born=q.born;if(q.due){o.due=q.due}}
+    for(const k of NEEDK)if(q[k]!=null)o[k]=q[k];o.wounds=(q.wounds||[]).map(w=>({...w}));if(q.schmuck)o.schmuck=true;if(q.sk)o.sk={...q.sk};if(q.down){o.down=true;o.st='down';o.tm=1e9}if(q.born!=null)o.born=q.born;if(q.due){o.due=q.due;o.dueS=q.dueS!=null?q.dueS:q.due-4}}
   for(const q of st.list||[]){const o=byName[q.name];if(q.mother){o.mother=byName[q.mother]||null;o.father=byName[q.father]||null}if(q.dueF)o.dueF=byName[q.dueF]||null}
   S.beds=null;S.guard=null;S.guardDay=-1;
   for(const k of st.disc||[])DISC.seen.add(k);

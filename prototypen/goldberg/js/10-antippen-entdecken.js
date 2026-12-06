@@ -5,9 +5,10 @@ IC.gift='<svg width="22" height="22" viewBox="0 0 24 24" aria-hidden="true"><cir
 IC.feuer='<svg width="22" height="22" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 2c1 4 5 6 5 11a5 5 0 0 1-10 0c0-2.5 1.5-4 2.5-5 .3 2 1.2 3 2.5 3-1-3 0-6 0-9z" fill="none" stroke="currentColor" stroke-width="2"/></svg>';
 IC.vorrat='<svg width="22" height="22" viewBox="0 0 24 24" aria-hidden="true"><path d="M3 20h18M5 20c0-4 3-7 7-7s7 3 7 7" fill="none" stroke="currentColor" stroke-width="2"/><circle cx="9" cy="11" r="2.3" fill="none" stroke="currentColor" stroke-width="1.8"/><circle cx="14.5" cy="10" r="2.3" fill="none" stroke="currentColor" stroke-width="1.8"/></svg>';
 // Wirkung hergestellter Dinge (beim Antippen in der Ablage)
-const WIRK={faustkeil:['Feuerholz geht schneller',['werkzeug']],grabstock:['Wurzeln ausgraben geht doppelt so schnell',['werkzeug']],schnur:['Zum Binden und Knüpfen',['rohstoff']],
-  korb:['Beeren, Obst und Pilze sammeln geht schneller',['werkzeug']],
-  beutel:['Damit holen sie Wasser, abends wird am Feuer getrunken',['werkzeug']],wasser:['Trinkwasser im Beutel',['wasser','vorrat']],speer:['Zum Jagen, auch auf größeres Wild. Wölfe bleiben weiter weg, die Wache hat weniger Angst',['werkzeug','schutz']],
+const WIRK={faustkeil:['Feuerholz geht schneller, auch beim Kombinieren in der Hand; zum Zerlegen von Großwild nötig. Wird automatisch genommen bei: Feuerholz sammeln, Kombinieren',['werkzeug']],grabstock:['Wurzeln ausgraben geht doppelt so schnell. Wird automatisch genommen bei: Nahrung sammeln → Wurzeln',['werkzeug']],schnur:['Zum Binden und Knüpfen',['rohstoff']],
+  korb:['Beeren, Obst und Pilze sammeln geht schneller. Wird automatisch genommen bei: Nahrung sammeln → Beeren, Obst oder Pilze',['werkzeug']],
+  beutel:['Damit holen sie Wasser, abends wird am Feuer getrunken. Wasser holen sie von selbst',['werkzeug']],wasser:['Trinkwasser im Beutel',['wasser','vorrat']],speer:['Zum Jagen, auch auf größeres Wild. Wölfe bleiben weiter weg, die Wache hat weniger Angst. Wird automatisch genommen bei: Jagen, Nachtwache',['werkzeug','schutz']],
+  deckel:['Liegt über dem Vorrat am Feuer: hält Fliegen fern, Nahrung bleibt 2 Tage länger gut',['vorrat']],
   schmuck:['Wer sie trägt, fühlt sich wohl und weniger allein',['schutz']],stein:['Rohstoff zum Kombinieren',['rohstoff']],fasern:['Rohstoff zum Kombinieren',['rohstoff']]};
 IC.werkzeug='<svg width="22" height="22" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 20l10-10" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"/><path d="M11 5l4-2 6 6-2 4-3-1-4-4z" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round"/></svg>';
 IC.schutz='<svg width="22" height="22" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3l8 3v6c0 5-3.5 8-8 9-4.5-1-8-4-8-9V6z" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round"/></svg>';
@@ -15,7 +16,9 @@ const TAG={werkzeug:['werkzeug','Werkzeug'],schutz:['schutz','Schutz'],nahrung:[
 function objFind(d){const S=settlers,C=[],add=(p,r,f)=>{const v=p.distanceTo(d);if(v<r)C.push([v,f])};
   add(S.fire,.0005,()=>['Lagerfeuer',['feuer'],S.fl>.03?'brennt, Glut für etwa '+Math.round(S.fuel)+' Stunden':'aus']);
   add(S.pile,.0005,()=>['Holzstapel',['brennholz','vorrat'],Math.floor(S.wood)+' Scheite']);
-  if(S.foodSpot)add(S.foodSpot,.0006,()=>['Vorrat am Feuer',['nahrung','vorrat'],FOODK.map(k=>FOOD[k].t+' '+S.food[k]).join(', ')]);
+  if(S.foodSpot){const fresh=k=>{const a=S.store[k];if(!a.length)return '';const bad=a.filter(x=>S.day-x.d>shelf(k)).length,left=Math.max(...a.map(x=>shelf(k)-(S.day-x.d)));return bad===a.length?' (verdorben)':bad?' ('+bad+' verdorben)':left<=0?' (wird bald schlecht)':' (noch '+left+(left===1?' Tag':' Tage')+' gut)'};
+    add(S.foodSpot,.0006,()=>{const bk=badKinds(S);return [bk.length?'Vorrat am Feuer · Fliegen':'Vorrat am Feuer',bk.length?['nahrung','vorrat','giftig']:['nahrung','vorrat'],FOODK.filter(k=>S.food[k]>0).map(k=>FOOD[k].t+' '+S.food[k]+fresh(k)).join(', ')+(invN('deckel')>0?' · abgedeckt mit Geflecht':bk.length?' · Wer Verdorbenes isst, bekommt Bauchweh':'')]});
+    if(S.buzz&&S.buzz[0].visible){const g=S.buzz[0].parent;for(const m of S.buzz)if(m.visible){const v=m.position.clone();g.localToWorld(v);planet.worldToLocal(v);add(v.normalize(),.0004,()=>['Fliegen',['giftig'],'Schwirren um Verdorbenes: '+badKinds(S).map(k=>FOOD[k].t).join(', ')+'. Wer davon isst, bekommt Bauchweh'])}}}
   for(const q of S.srcs||[])add(q.pos,q.typ==='obst'?.0007:.0005,()=>{const kn=S.known[q.typ],lft=q.n>0?q.n+' übrig, wächst nach':'leer, wächst nach';
     if(q.gift)return kn?[q.typ==='pilze'?'Giftpilze':'Giftbeeren',['giftig'],lft]:[q.typ==='pilze'?'Pilze mit Punkten':'Busch mit großen Beeren',['unbekannt'],'noch nie probiert · '+lft];
     return [{beeren:'Beerenbusch',obst:'Obstbaum',pilze:'Speisepilze',wurzeln:'Wurzelpflanze'}[q.typ],['nahrung'],lft]});

@@ -16,7 +16,8 @@ const TUT={
   feuerholz:{t:'Feuerholz sammeln',ic:'holz',ein:'sammelt Feuerholz',mehr:'sammeln Feuerholz',wo:[['naechst','Am nächsten Baum','am nächsten Baum'],['tippen','Baum antippen','an dem Baum, den du antippst']]},
   nahrung:{t:'Nahrung sammeln',ic:'beere',ein:'sammelt',mehr:'sammeln',wo:[['beeren','Beeren','Beeren'],['obst','Obst','Obst'],['pilze','Pilze','Pilze'],['wurzeln','Wurzeln','Wurzeln'],['tippen','Fundstelle antippen','Nahrung an der Stelle, die du antippst']]},
   rohstoff:{t:'Rohstoffe sammeln',ic:'geo',ein:'sammelt',mehr:'sammeln',wo:[['stein','Steine','Steine'],['fasern','Fasern (Schilf)','Fasern']]},
-  jagen:{t:'Jagen',ic:'tier',ein:'jagt',mehr:'jagen',wo:[['naechst','Nächstes Wild',''],['tippen','Tier antippen','das Tier, das du antippst']]},
+  jagen:{t:'Jagen',ic:'tier',ein:'jagt',mehr:'jagen',wo:[['wurf','Anschleichen und werfen',': anschleichen und werfen'],['stich','Auflauern und zustechen',': auflauern und zustechen'],['tippen','Tier antippen','das Tier, das du antippst']]},
+  tragen:{t:'Verletzte ans Feuer tragen',ic:'kreuz',ein:'trägt mit einem Helfer Verletzte ans Feuer',mehr:'tragen Verletzte ans Feuer',nacht:true,wo:[['-','Zum Feuer','']]},
   nachlegen:{t:'Holz nachlegen',ic:'feuer',ein:'legt Holz ins Feuer',mehr:'legen Holz ins Feuer',nacht:true,wo:[['-','Ins Lagerfeuer','']]},
   kombinieren:{t:'Kombinieren',ic:'funke',ein:'kombiniert',mehr:'kombinieren',wo:[['mix','',''] ]},
   erkunden:{t:'Erkunden',ic:'erk',ein:'erkundet',mehr:'erkunden',wo:[['frei','Wo es noch unbekannt ist',', wo es noch unbekannt ist'],['tippen','Ort antippen','rund um den Ort, den du antippst']]},
@@ -32,8 +33,8 @@ function kbWerT(){const o=settlers.list.find(q=>q.name===KB.wer),e=$('kbWerT');i
 function kbRender(){if(!settlers)return;const T=TUT[KB.tut];if(!T.wo.some(w=>w[0]===KB.wo))KB.wo=T.wo[0][0];
   const btn=(grp,val,html,on)=>`<button class="kb-o" data-g="${grp}" data-v="${val}" aria-pressed="${on}">${html}</button>`;
   const solo=KB.sel&&kbAd().includes(KB.sel); /* angetippte Person: nur sie zeigen */
-  $('kbWer').innerHTML=(solo?[KB.sel]:kbAd()).map(o=>btn('wer',o.name,`${IC[o.sex]}<span>${o.name}<small>${o.sex==='w'?'Frau':'Mann'} · ${kbDoing(o)} · ${hunTxt(o)}</small></span>`,KB.wer===o.name)).join('')+(solo?'':btn('wer','alle',`${IC.alle}<span>Alle</span>`,KB.wer==='alle'));
-  kbWerT();
+  $('kbWer').innerHTML=(solo?[KB.sel]:kbAd()).map(o=>btn('wer',o.name,`${IC[o.sex]}<span>${o.name}<small>${o.due?'erwartet ein Kind · ':''}${kbDoing(o)} · ${hunTxt(o)}</small></span>`,KB.wer===o.name)).join('')+(solo?'':btn('wer','alle',`${IC.alle}<span>Alle</span>`,KB.wer==='alle'));
+  kbWerT();kbPane();
   $('kbTut').innerHTML=Object.entries(TUT).map(([k,v])=>btn('tut',k,`${IC[v.ic]}<span>${v.t}</span>`,KB.tut===k)).join('');
   if(KB.tut==='kombinieren'){const cnt=k=>KB.mix.filter(x=>x===k).length;$('kbWo').innerHTML=MIXABLE.filter(k=>invN(k)>0).map(k=>btn('mix',k,`<span>${ITEM[k]}<small>${invN(k)} da${cnt(k)?' · gewählt '+cnt(k):''}</small></span>`,cnt(k)>0)).join('')+(KB.mix.length?btn('mixclr','-','<span>✕ Auswahl leeren</span>',false):'')||'<span class="kb-none">Noch nichts zum Kombinieren auf Lager</span>'}
   else $('kbWo').innerHTML=T.wo.map(([k,t])=>btn('wo',k,`<span>${t}</span>`,KB.wo===k)).join('');
@@ -41,21 +42,34 @@ function kbRender(){if(!settlers)return;const T=TUT[KB.tut];if(!T.wo.some(w=>w[0
   const mixT=KB.tut==='kombinieren',wer=alle?kbAd()[0].name:KB.wer;
   $('kbSatz').textContent=night?'✗ Es wird dunkel: alle gehen ans Feuer. Aufträge erst wieder am Morgen.':mixT?(KB.mix.length?'„'+wer+' kombiniert '+KB.mix.map(k=>ITEM[k]).join(' + ')+'.“':'Wähle zwei oder drei Dinge aus der Ablage oder dem Vorrat.'):'„'+(alle?'Alle':KB.wer)+' '+(alle?T.mehr:T.ein)+(w[2]?(w[2][0]===','?'':' ')+w[2]:'')+'.“';
   const mixOk=!mixT||KB.mix.length>=2;$('kbOk').disabled=night||!mixOk;$('kbOk').textContent=night?'✗ Nicht möglich':!mixOk?'Zwei oder drei Dinge wählen':KB.wo==='tippen'?'✓ Weiter: Ziel antippen':'✓ Auftrag erteilen'}
-function kbDoing(o){const T=settlers&&settlers.tryst;if(T&&(o===T.m||o===T.w))return 'zu zweit unter dem Fell';if(o.st==='sleep')return 'schläft';if(o.st==='nap')return (o.krank||0)>35?'liegt und erholt sich':'ruht sich aus';if(o.st==='sit')return o.eatA>0?'isst am Feuer':o===settlers.guard&&kbNight()?'hält Wache':'sitzt am Feuer';if(o.st==='home')return 'geht zum Feuer';const j=o.job,O=o.order;
+function kbDoing(o){const T=settlers&&settlers.tryst;if(T&&(o===T.m||o===T.w))return 'zu zweit unter dem Fell';if(o.st==='sleep')return 'schläft';if(o.st==='nap')return (o.krank||0)>35?'liegt und erholt sich':'ruht sich aus';if(o.st==='sit')return o.eatA>0?'isst am Feuer':o===settlers.guard&&kbNight()?'hält Wache':'sitzt am Feuer';if(o.st==='home')return o.torch?'geht mit Fackel zum Feuer':'geht zum Feuer';const j=o.job,O=o.order;if(j&&j.ph==='holen')return 'holt '+ITEM[j.tool];
   if(j&&j.a.id==='nachlegen')return 'legt Holz nach';if(j&&j.a.id==='essen')return 'geht essen';if(j&&j.a.id==='kombinieren')return j.ph==='arbeiten'?'probiert: '+j.mix.map(k=>ITEM[k]).join(' + '):'setzt sich ans Feuer';if(j&&j.a.mat)return j.a.doing[j.ph==='tragen'||j.ph==='abliefern'?2:j.ph==='arbeiten'?1:0]+(j.load?' ('+j.load+'/'+j.a.kap+')':'');if(j&&j.a.id==='trinken')return j.ph==='arbeiten'?'trinkt':'geht trinken';if(j&&j.a.id==='plaudern')return j.ph==='arbeiten'?'plaudert':'geht zu jemandem';if(j&&j.a.food)return j.a.doing[j.ph==='tragen'||j.ph==='abliefern'?2:j.ph==='arbeiten'?1:0]+(j.load?' ('+j.load+'/'+j.a.kap+')':'');if(j)return (j.ph==='tragen'||j.ph==='abliefern'?'bringt Holz zum Feuer':j.ph==='arbeiten'?'hebt Äste auf':'holt Feuerholz')+(j.load?' ('+j.load+'/'+j.a.kap+')':'');
   if(O&&O.tut==='gehen')return O.arr?'wartet dort':'geht zum Ziel';if(O&&O.tut==='erkunden')return 'erkundet (Auftrag)';return 'erkundet'}
-function kbOpen(o){KB.open=true;KB.wer=o?o.name:KB.wer||settlers.list[0].name;KB.sel=o||KB.sel;$('kb').hidden=false;$('kbHint').hidden=true;KB.wait=false;kbRender()}
+function kbOpen(o){KB.open=true;KB.tab='akt';KB.wer=o?o.name:KB.wer||settlers.list[0].name;KB.sel=o||KB.sel;$('kb').hidden=false;$('kbHint').hidden=true;KB.wait=false;kbRender()}
 function kbClose(){KB.open=false;KB.wait=false;$('kb').hidden=true;$('kbHint').hidden=true}
 function kbHint(t){$('kbHintT').textContent=t;$('kbHint').hidden=false;$('kb').hidden=true}
 $('kb').addEventListener('click',e=>{const b=e.target.closest('.kb-o');if(!b)return;const g=b.dataset.g,v=b.dataset.v;
   if(g==='mix'){if(KB.mix.length<3&&KB.mix.filter(x=>x===v).length<invN(v))KB.mix.push(v);kbRender();if(AU.ctx)SFX.knap(.3,0,AU.ctx.currentTime);return}if(g==='mixclr'){KB.mix=[];kbRender();return}if(g==='tut')KB.mix=[];KB[g]=v;if(b.dataset.g==='wer'){const o=settlers.list.find(q=>q.name===b.dataset.v);if(o)KB.sel=o}kbRender();auSfx&&AU.ctx&&SFX.crackle(.25,0,AU.ctx.currentTime)});
-$('kbNo').onclick=kbClose;$('kbHintX').onclick=()=>{KB.wait=false;$('kbHint').hidden=true;kbOpen(null)};
-$('kbOk').onclick=()=>{if(kbNight()&&!TUT[KB.tut].nacht)return;if(KB.wo==='tippen'){KB.wait=true;kbHint(KB.tut==='feuerholz'?'Tippe auf einen Baum mit Ästen am Boden':KB.tut==='nahrung'?'Tippe auf einen Beerenbusch, einen Obstbaum, Pilze oder eine Pflanze mit weißer Dolde (Wurzel)':'Tippe auf den Ort, wohin '+(KB.wer==='alle'?'alle gehen sollen':KB.wer+' gehen soll'))}else{kbGive(null,null);kbClose()}};
+$('kbNo').onclick=kbClose;$('kbNo2').onclick=kbClose;
+// Reiter im Klappbuch: Aktionen (Auftrag geben) · Fähigkeiten & Bedürfnisse · Aufträge (was gerade läuft, abbrechen)
+KB.tab='akt';for(const b of $('kbTabs').querySelectorAll('.wbTab'))b.onclick=e=>{e.stopPropagation();KB.tab=b.dataset.t;kbPane();if(AU.ctx)SFX.crackle(.25,0,AU.ctx.currentTime)};
+const NEEDN={hun:'Hunger',dur:'Durst',mud:'Müdigkeit',kalt:'Kälte',angst:'Angst',allein:'Einsamkeit',nahe:'Sehnsucht',krank:'Krankheit'};
+const lvl=n=>n>=8?'sicher':n>=4?'geübt':n>=1?'übt noch':'ungeübt';
+function kbPane(){const akt=KB.tab==='akt';for(const b of $('kbTabs').querySelectorAll('.wbTab')){const on=b.dataset.t===KB.tab;b.classList.toggle('on',on);b.setAttribute('aria-selected',on)}
+  $('kbAkt').hidden=!akt;$('kbAct2').hidden=akt;const P=$('kbPane');P.hidden=akt;if(akt)return;const S=settlers,who=KB.wer==='alle'?kbAd():kbWho(),esc=s=>String(s).replace(/[<&>]/g,c=>({'<':'&lt;','&':'&amp;','>':'&gt;'})[c]);
+  if(KB.tab==='zust')P.innerHTML=who.map(o=>{const sk=o.sk||{},w=(o.wounds||[]).length;
+    return `<div class="kbP"><b>${IC[o.sex]} ${esc(o.name)}${o.kind==='kind'?' (Kind)':''}${o.due?' · erwartet ein Kind':''}</b>`+NEEDS.map(([k,t])=>{const v=Math.round(o[k]||0);return `<div class="kbN"><span>${NEEDN[k]}</span><span class="kbBar" aria-hidden="true"><i style="width:${v}%"></i></span><em>${v} ${v>85?'sehr hoch':v>50?'hoch':'gering'}</em></div>`}).join('')+
+      `<div class="kbN"><span>Speer werfen</span><span></span><em>${lvl(sk.wurf||0)}</em></div><div class="kbN"><span>Speer stechen</span><span></span><em>${lvl(sk.stich||0)}</em></div>`+
+      (o.tool?`<div class="kbN"><span>Hält</span><span>${ITEM[o.tool]}</span><em></em></div>`:'')+(o.schmuck?'<div class="kbN"><span>Trägt</span><span>Kette</span><em></em></div>':'')+(w?`<div class="kbN"><span>Wunden</span><span>${w}</span><em>${krTxt(o)}</em></div>`:'')+'</div>'}).join('');
+  else{P.innerHTML=who.map(o=>{const O=o.order,ot=O&&TUT[O.tut]?TUT[O.tut].t:null;return `<div class="kbP"><b>${IC[o.sex]} ${esc(o.name)}</b><div>Jetzt: ${esc(kbDoing(o))}</div><div>Auftrag: ${ot?esc(ot):o.res?'hilft einem Verletzten':'keiner, handelt selbst'}</div>${ot||o.job&&!o.res?`<button class="kb-b kbStop" data-n="${esc(o.name)}">✗ Abbrechen</button>`:''}</div>`}).join('');
+    for(const b of P.querySelectorAll('.kbStop'))b.onclick=e=>{e.stopPropagation();const o=S.list.find(q=>q.name===b.dataset.n);if(!o)return;o.order=null;if(o.job){const j=o.job;if(j.load>0&&j.ph!=='tragen'&&j.ph!=='abliefern'){jobRelease(j);j.ph='tragen';o.tgt=j.a.lager?j.a.lager(S):S.pile;o.stuck=0;j.arrived=false}else if(!(j.load>0))jobEnd(o)}if(o.hunt)o.hunt=null;kbPane()}}}$('kbHintX').onclick=()=>{KB.wait=false;$('kbHint').hidden=true;kbOpen(null)};
+$('kbOk').onclick=()=>{if(kbNight()&&!TUT[KB.tut].nacht)return;if(KB.wo==='tippen'){KB.wait=true;kbHint(KB.tut==='jagen'?'Tippe auf ein Tier':KB.tut==='feuerholz'?'Tippe auf einen Baum mit Ästen am Boden':KB.tut==='nahrung'?'Tippe auf einen Beerenbusch, einen Obstbaum, Pilze oder eine Pflanze mit weißer Dolde (Wurzel)':'Tippe auf den Ort, wohin '+(KB.wer==='alle'?'alle gehen sollen':KB.wer+' gehen soll'))}else{kbGive(null,null);kbClose()}};
 for(const id of ['kb','kbHint'])for(const ev of ['pointerdown','touchend','wheel'])$(id).addEventListener(ev,e=>e.stopPropagation(),{passive:true});
 // Befehl an die Siedler übergeben. Wer Holz trägt, bringt es erst zum Stapel (Entwurf Kap. 8)
 function kbGive(ziel,tree){const S=settlers;for(const o of kbWho()){
   if(KB.tut==='auto'){o.order=null;continue}
-  if(KB.tut==='jagen'){if(!huntStart(o,tree&&tree.wild?tree.a:null))evt(invN('speer')>0?'Kein Wild in der Nähe':'Kein Wild in der Nähe, das man mit bloßen Händen fangen kann','tier');continue}
+  if(KB.tut==='tragen'){if(o===kbWho()[0])rescueOrder(o);continue}
+  if(KB.tut==='jagen'){if(!huntStart(o,tree&&tree.wild?tree.a:null,KB.wo))evt(invN('speer')>0?'Kein Wild in der Nähe':'Kein Wild in der Nähe, das man mit bloßen Händen fangen kann','tier');continue}
   if(KB.tut==='nachlegen'){if(S.wood<1){evt('Am Holzstapel ist kein Holz mehr','holz');continue}if(o.job&&o.job.a.id==='nachlegen')continue;if(o.job){if(o.job.load>0)jobRelease(o.job);jobEnd(o)}if(o.st==='sleep'||o.st==='sit'||o.st==='walk'||o.st==='home')o.st='idle';o.order=null;jobStart(o,'nachlegen');continue}
   if(KB.tut==='kombinieren'){if(o!==kbWho()[0])continue;if(o.job)jobEnd(o);if(o.st==='walk')o.st='idle';if(!mixStart(o,KB.mix))evt('Das ist nicht mehr alles da','frage');o.order=null;KB.mix=[];continue}
   const O={tut:KB.tut,ziel:ziel&&ziel.clone(),tree,arr:false,tries:0,typ:KB.tut==='nahrung'||KB.tut==='rohstoff'?(tree?tree.typ:KB.wo):null};
@@ -95,6 +109,6 @@ function orderUiTick(t){if(!settlers)return;const S=settlers;
     kbFlag=new THREE.Group();const m=new THREE.Mesh(partsGeo([[.08,1.6,.08,0,.8,0,'#e8e2d6'],[.04,.42,.62,0,1.38,.3,'#f4f1ea'],[.5,.08,.5,0,.02,0,'#8a8478']]),animMat);m.frustumCulled=false;kbFlag.add(m);S.G.add(kbFlag);kbFlag.scale.setScalar(.0005)}
   const o=KB.sel;if(o&&S.G.visible){if(kbRing.parent!==o.g)o.g.add(kbRing);kbRing.visible=true;kbRing.position.y=.04;kbRing.scale.setScalar(1+.08*Math.sin(t*4))}else kbRing.visible=false;
   const mk=KB.mark&&S.list.some(q=>q.order&&(q.order.ziel||q.job&&q.job.pref));kbFlag.visible=!!(mk&&S.G.visible);if(kbFlag.visible)placeAnimal({g:kbFlag},KB.mark,S.B?S.B[0].clone():startFx.B[0].clone(),0);
-  const L=$('kbLbl');if(o&&S.G.visible){const [x,y,z]=scr(o,.0013);if(z<1){L.hidden=false;L.style.left=x+'px';L.style.top=y+'px';if(t-kbLT>.25){kbLT=t;L.innerHTML=`${o.name} · ${o.sex==='w'?'Frau':'Mann'}<small>${kbDoing(o)} · ${hunTxt(o)}</small>`}}else L.hidden=true}else L.hidden=true;
-  if(KB.open&&t-(KB.rT||0)>1){KB.rT=t;kbWerT();for(const b of $('kbWer').querySelectorAll('.kb-o')){const q=S.list.find(o=>o.name===b.dataset.v),sm=b.querySelector('small');if(q&&sm)sm.textContent=(q.sex==='w'?'Frau':'Mann')+' · '+kbDoing(q)+' · '+hunTxt(q)}
-    const n=kbNight();if(n!==KB.nightShown){KB.nightShown=n;kbRender()}}}
+  const L=$('kbLbl');if(o&&S.G.visible){const [x,y,z]=scr(o,.0013);if(z<1){L.hidden=false;L.style.left=x+'px';L.style.top=y+'px';if(t-kbLT>.25){kbLT=t;L.innerHTML=`${o.name} <span class="kbsx" aria-label="${o.sex==='w'?'weiblich':'männlich'}">${IC[o.sex]}</span><small>${o.due?'erwartet ein Kind · ':''}${kbDoing(o)} · ${hunTxt(o)}</small>`}}else L.hidden=true}else L.hidden=true;
+  if(KB.open&&t-(KB.rT||0)>1){KB.rT=t;kbWerT();for(const b of $('kbWer').querySelectorAll('.kb-o')){const q=S.list.find(o=>o.name===b.dataset.v),sm=b.querySelector('small');if(q&&sm)sm.textContent=kbDoing(q)+' · '+hunTxt(q)}
+    if(KB.tab!=='akt')kbPane();const n=kbNight();if(n!==KB.nightShown){KB.nightShown=n;kbRender()}}}

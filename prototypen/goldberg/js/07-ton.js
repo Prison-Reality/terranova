@@ -26,7 +26,12 @@ function auInit(){if(AU.ctx){auUnlock();return}
 }
 // Echte Aufnahmen (CC0, Freesound; Quellen in sounds/QUELLEN.md) für Feuer, Bach und Vögel; bis sie geladen sind oder falls das Laden scheitert: Synthese
 const SMP={feuer:'sounds/feuer.mp3',bach:'sounds/bach.mp3',voegel:'sounds/voegel.mp3'};AU.S={};
-function auLoad(){const c=AU.ctx;for(const [k,url] of Object.entries(SMP)){fetch(url).then(r=>{if(!r.ok)throw 0;return r.arrayBuffer()}).then(b=>new Promise((ok,no)=>{const pr=c.decodeAudioData(b,ok,no);if(pr&&pr.then)pr.then(ok,no)})).then(buf=>{
+// Einzelgeräusche (CC0) fürs Kombinieren: Stein auf Stein, Holz auf Stein, Fasern; ohne Laden: Synthese als Ersatz
+const SHOT={stein:'sounds/stein.mp3',holzstein:'sounds/holzstein.mp3',fasern:'sounds/fasern.mp3'};AU.B={};
+function auLoadShots(){const c=AU.ctx;for(const [k,url] of Object.entries(SHOT))fetch(url).then(r=>{if(!r.ok)throw 0;return r.arrayBuffer()}).then(b=>new Promise((ok,no)=>{const pr=c.decodeAudioData(b,ok,no);if(pr&&pr.then)pr.then(ok,no)})).then(buf=>{AU.B[k]=buf}).catch(()=>{})}
+function auShot(k,g,p,t,off,dur,rate){const c=AU.ctx,buf=AU.B[k];if(!buf)return false;const s=c.createBufferSource();s.buffer=buf;s.playbackRate.value=rate||1;const G=c.createGain();G.gain.value=g;s.connect(G);
+  if(c.createStereoPanner){const P=c.createStereoPanner();P.pan.value=p||0;G.connect(P);P.connect(AU.world)}else G.connect(AU.world);s.start(t,off||0,dur||buf.duration);return true}
+function auLoad(){auLoadShots();const c=AU.ctx;for(const [k,url] of Object.entries(SMP)){fetch(url).then(r=>{if(!r.ok)throw 0;return r.arrayBuffer()}).then(b=>new Promise((ok,no)=>{const pr=c.decodeAudioData(b,ok,no);if(pr&&pr.then)pr.then(ok,no)})).then(buf=>{
     const s=c.createBufferSource();s.buffer=buf;s.loop=true;const g=c.createGain();g.gain.value=0;s.connect(g);let p=null;if(c.createStereoPanner){p=c.createStereoPanner();g.connect(p);p.connect(k==='feuer'?AU.world:AU.amb)}else g.connect(k==='feuer'?AU.world:AU.amb);
     s.start(0,Math.random()*buf.duration);AU.S[k]={g,p}}).catch(()=>{})}}
 function auToggle(){AU.on=!AU.on;if(AU.master)AU.master.gain.setTargetAtTime(AU.on?.8:0,AU.ctx.currentTime,.05);auBtn()}
@@ -71,12 +76,18 @@ const SFX={
   snap(g,p,t){auNoise(t,.035,'bandpass',rv(2400,.2),4,g*.5,p,AU.world);auNoise(t+.04,.2,'highpass',2500,.5,g*.2,p,AU.world,.05);auTone(t+.02,.05,'sine',rv(900,.2),500,g*.12,p,AU.world)},
   pop(g,p,t){auTone(t,.05,'sine',rv(380,.15),rv(190,.1),g*.32,p,AU.world,.003);auNoise(t,.04,'lowpass',900,.7,g*.15,p,AU.world)},
   dig(g,p,t){auNoise(t,rv(.16,.2),'lowpass',rv(700,.2),.8,g*.55,p,AU.world,.01);for(let i=0;i<4;i++)auNoise(t+.03+i*rv(.03,.4),.025,'bandpass',rv(1600,.3),2,g*.22,p,AU.world)},
+  summen(g,p,t){const n=6+Math.floor(Math.random()*5),f=rv(215,.12);for(let i=0;i<n;i++)auTone(t+i*.09,.12,'sawtooth',f*(1+.06*Math.sin(i*1.7)),f*(1+.06*Math.sin(i*1.7+1)),g*.06*Math.sin(Math.PI*(i+.5)/n),p,AU.world,.02)},
   plop(g,p,t){auTone(t,.12,'sine',rv(180,.1),90,g*.5,p,AU.world);auNoise(t,.08,'lowpass',600,.7,g*.35,p,AU.world)},
   munch(g,p,t){for(let i=0;i<4;i++)auNoise(t+i*rv(.15,.2),.05,'bandpass',rv(1800,.3),1.5,g*.18,p,AU.world,.004)},
   slurp(g,p,t){for(let i=0;i<2;i++){auNoise(t+i*.45,.14,'bandpass',rv(900,.2),3,g*.35,p,AU.world,.01);auTone(t+i*.45+.16,.08,'sine',rv(260,.15),170,g*.25,p,AU.world,.01)}},
   murmur(g,p,t){const n=3+Math.floor(Math.random()*4);let u=t;for(let i=0;i<n;i++){const d=rv(.14,.4);auTone(u,d,'triangle',rv(170,.25),rv(150,.25),g*.1,p,AU.world,.03,700);auNoise(u,d*.7,'bandpass',rv(600,.2),3,g*.05,p,AU.world,.03);u+=d+rv(.06,.6)}},
   ouch(g,p,t){auTone(t,.2,'sawtooth',rv(430,.15),rv(290,.1),Math.max(g,.2)*.12,p,AU.world,.01,1400);auTone(t+.05,.15,'sine',rv(860,.15),560,Math.max(g,.2)*.05,p,AU.world,.01)},
   found(g,p,t){auTone(t,2.6,'sine',55,52,.16,0,AU.ui,.05);for(const [f,d,k] of [[110,0,'sawtooth'],[164.8,.07,'sawtooth'],[261.6,.15,'triangle'],[329.6,.22,'triangle'],[493.9,.32,'sine']])auTone(t+d,3.2-d,k,f*rv(1,.003),f*.995,k==='sine'?.05:.06,0,AU.ui,.55,k==='sawtooth'?900:2200)}, // Entdeckung: dunkler Mehrklang (a-Moll mit None), langsam anschwellend, kein Fanfarenstoß
+  none(){},
+  mixStein(g,p,t){if(!auShot('stein',g*.9,p,t,Math.floor(Math.random()*4)*.5,.45,rv(1,.06)))SFX.knap(g,p,t)},
+  mixHolz(g,p,t){if(!auShot('holzstein',g*.9,p,t,0,0,rv(1,.12)))SFX.mix(g,p,t)},
+  mixFaser(g,p,t){if(!auShot('fasern',g*.6,p,t,Math.random()*2,.7,rv(1,.08)))SFX.rustle(g,p,t)},
+  mixWeich(g,p,t){if(!auShot('fasern',g*.45,p,t,Math.random()*2,.6,.55))SFX.munch(g,p,t)},
   mix(g,p,t){if(Math.random()<.5){auNoise(t,rv(.35,.2),'bandpass',rv(1800,.3),2.5,g*.4,p,AU.world,.08);auNoise(t+.18,.25,'bandpass',rv(1200,.3),3,g*.3,p,AU.world,.06)}else{auTone(t,.09,'triangle',rv(520,.15),rv(380,.1),g*.35,p,AU.world,.003);auNoise(t,.05,'bandpass',rv(2400,.2),4,g*.35,p,AU.world)}}, // Kombinieren: Drehen, Reiben, leises Klopfen
   gelingt(g,p,t){for(const [f,d] of [[392,0],[523.3,.11],[659.3,.22]])auTone(t+d,.55,'triangle',f*rv(1,.004),f,g*.22,p,AU.world,.004,2600);auNoise(t,.06,'bandpass',3000,4,g*.25,p,AU.world)}, // Ergebnis: drei helle Holztöne aufwärts
   misslingt(g,p,t){auTone(t,.35,'triangle',330,300,g*.2,p,AU.world,.01,1400);auTone(t+.18,.5,'triangle',262,233,g*.2,p,AU.world,.01,1200);auNoise(t+.12,.3,'lowpass',500,.7,g*.35,p,AU.world,.03)}, // nichts draus geworden: zwei Töne abwärts, Bröseln

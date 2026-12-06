@@ -25,6 +25,9 @@ function wbEntries(){const S=settlers,E=[],add=(g,t,s)=>E.push([g,t,s]),wk=S.wk|
   const FN={beeren:'Beeren vom Busch sind essbar',obst:'Obst von Laubbäumen ist essbar',pilze:'Pilze am Baumfuß sind essbar',wurzeln:'Die Wurzel der Pflanze mit weißer Dolde ist essbar'};
   for(const k in FN){const ate=wk.has('iss:'+k),start=k!=='pilze';if(start)add('nahrung',FN[k],3);else if(ate)add('nahrung',FN[k],2);else if(has('f:'+k))add('nahrung',FN[k].replace('sind essbar','sind wohl essbar'),1)}
   if(wk.has('verdorben'))add('nahrung','Vorrat verdirbt nach ein paar Tagen, Fliegen zeigen es an',2);
+  if(wk.has('verdorben')&&invN('deckel')<1&&!S.rez.has('fasern+holz+schnur'))add('nahrung','Vermutung: Die Fliegen kommen an offenen Vorrat. Vielleicht hält er länger, wenn man ihn abdeckt',1);
+  if(invN('deckel')>0)add('nahrung','Abgedeckter Vorrat bleibt länger gut',2);
+  if(wk.has('fackel'))add('gemeinschaft','Mit einer Fackel ist man im Dunkeln sicherer vor Wölfen',2);
   // Gift und Körper
   for(const [k,u,g] of [['pilze','Pilze mit Punkten auf dem Hut','Pilze mit Punkten auf dem Hut sind giftig'],['beeren','Busch mit großen Einzelbeeren','Große Einzelbeeren sind giftig']]){
     if(S.known[k])add('koerper',g,2);else if(has('f:'+k+'g'))add('koerper',u+': essbar oder nicht? Noch nie probiert',0)}
@@ -33,7 +36,8 @@ function wbEntries(){const S=settlers,E=[],add=(g,t,s)=>E.push([g,t,s]),wk=S.wk|
   // Tiere
   const TN={deer:['Hirsche ziehen in Herden und fliehen vor uns',1],rabbit:['Kaninchen sind flink und schlagen Haken',1],duck:['Enten leben auf dem Tümpel',2],bird:['Vögel fliegen im Schwarm und landen auf der Wiese',1],wolf:['Wölfe schleichen nachts ums Lager',1]};
   for(const k in TN)if(has('t:'+k))add('leben',TN[k][0],TN[k][1]);
-  if(wk.has('jagd'))add('nahrung','Erlegtes Wild gibt viel Fleisch',2);
+  if(wk.has('jagd'))add('nahrung','Erlegtes Wild gibt viel Fleisch',2);if(wk.has('jagd_wurf'))add('technik','Speerwurf: anschleichen, geduckt, dann werfen. Braucht Übung',2);if(wk.has('jagd_stich'))add('technik','Auflauern: im Versteck warten und zustechen. Braucht Übung',2);
+  if(wk.has('zerlegen'))add('technik','Großwild wird mit dem Faustkeil vor Ort zerlegt',2);else if(wk.has('zerlegen_fehlt'))add('technik','Großwild lässt sich ohne scharfen Stein nicht zerlegen',1);
   if(wk.has('wolf_angriff'))add('leben','Ohne Feuer greifen Wölfe an und rauben Vorrat',2);
   if(wk.has('feuer_aus'))add('stoffe','Ohne Nachlegen geht das Feuer aus, dann kommen die Wölfe näher',2);
   if(wk.has('m:stein'))add('stoffe','Am Bachufer liegen brauchbare Kiesel',2);if(wk.has('m:fasern'))add('stoffe','Schilf am Wasser gibt zähe Fasern',2);
@@ -54,14 +58,20 @@ function kompEntries(){const S=settlers,wk=S.wk||new Set(),E=[],how=r=>Object.ke
   const push=(k,name,txt)=>{const h=how(k);E.push([name,txt,h.length?'Herstellung: '+h.join(' oder '):''])};
   push('holz',...KOMP_X.holz);for(const k of ['beeren','obst','wurzeln','pilze','brei','fleisch'])if(!['pilze','brei','fleisch'].includes(k)||wk.has('iss:'+k)||(S.food[k]||0)>0)push(k,...KOMP_X[k]);
   for(const k in WIRK)if(wk.has('m:'+k)||invN(k)>0)push(k,ITEM[k],WIRK[k][0]);if(S.wsN)push('windschirm',...KOMP_X.windschirm);return E}
-function wbRender(){const S=settlers,E=wbEntries(),b=$('wbBody');b.innerHTML='';
+// Reiter: oben eine Leiste mit Karten (Symbol + Name + Anzahl), darunter nur die gewählte Karte – kein langes Scrollen
+const WB={tab:'dinge'};
+function wbRender(){const S=settlers,E=wbEntries(),b=$('wbBody');b.innerHTML='';const tabs=[],secs=[];
   {const K=kompEntries(),sec=document.createElement('section'),h=document.createElement('h3');h.innerHTML=IC.vorrat||'';const hn=document.createElement('span');hn.textContent='Dinge und ihr Nutzen';const hc=document.createElement('small');hc.textContent=K.length+' bekannt';h.append(hn,hc);sec.append(h);
-    for(const [n,t,hw] of K){const r=document.createElement('div');r.className='wbRow wbDing';const tx=document.createElement('span');const bb=document.createElement('b');bb.textContent=n;const sm=document.createElement('small');sm.textContent=t+(hw?' · '+hw:'');tx.append(bb,sm);r.append(tx);sec.append(r)}b.append(sec)}
+    for(const [n,t,hw] of K){const r=document.createElement('div');r.className='wbRow wbDing';const tx=document.createElement('span');const bb=document.createElement('b');bb.textContent=n;const sm=document.createElement('small');sm.textContent=t+(hw?' · '+hw:'');tx.append(bb,sm);r.append(tx);sec.append(r)}secs.push(['dinge',sec]);tabs.push(['dinge',IC.vorrat||'','Dinge',K.length])}
   const st=$('wbFire');st.textContent=S.fl>.03?'Das Feuer brennt, Glut für etwa '+Math.round(S.fuel)+' Stunden':'Das Feuer ist aus';
   for(const [id,ic,name] of GEBIET){const L=E.filter(e=>e[0]===id);const sec=document.createElement('section');const h=document.createElement('h3');h.innerHTML=GIC[ic];
     const hn=document.createElement('span');hn.textContent=name;const hc=document.createElement('small');hc.textContent=L.length?L.length+(L.length>1?' Erkenntnisse':' Erkenntnis'):'noch nichts';h.append(hn,hc);sec.append(h);
     for(const [,t,g] of L){const r=document.createElement('div');r.className='wbRow g'+g;const tx=document.createElement('span');tx.textContent=t;const gw=document.createElement('span');gw.className='gew';gw.innerHTML=GEW[g][1];gw.append(GEW[g][0]);r.append(tx,gw);sec.append(r)}
-    b.append(sec)}}
+    if(L.length){secs.push([id,sec]);tabs.push([id,GIC[ic],name,L.length])}}
+  if(!tabs.some(x=>x[0]===WB.tab))WB.tab=tabs[0]?tabs[0][0]:'dinge';
+  const bar=$('wbTabs');bar.innerHTML='';for(const [id,ic,name,n] of tabs){const bt=document.createElement('button');bt.className='wbTab'+(id===WB.tab?' on':'');bt.setAttribute('role','tab');bt.setAttribute('aria-selected',id===WB.tab);bt.innerHTML=ic;const sp=document.createElement('span');sp.textContent=name;const sm=document.createElement('small');sm.textContent=n;bt.append(sp,sm);
+    bt.onclick=()=>{WB.tab=id;wbRender();b.scrollTop=0;if(AU.ctx)auSfx('rustle',settlers.fire)};bar.append(bt)}
+  for(const [id,sec] of secs)if(id===WB.tab)b.append(sec)}
 function wbToggle(){const e=$('wb');if(!e.hidden){e.hidden=true;return}wbRender();e.hidden=false;$('wbBody').scrollTop=0;if(AU.ctx)SFX.crackle(.3,0,AU.ctx.currentTime)}
 $('wbX').onclick=()=>{$('wb').hidden=true};
 for(const ev of ['pointerdown','pointerup','touchstart','touchend','wheel'])$('wb').addEventListener(ev,e=>e.stopPropagation(),{passive:true});
