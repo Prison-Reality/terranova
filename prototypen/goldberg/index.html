@@ -194,7 +194,7 @@ function generateWorld(faces,s){
     }
     else if(T<-15&&E<2600||T<-28)b='glacier';
     else if(E>1400&&hot.some(h=>h.angleTo(f.center)<step*2.2))b='volcanic';
-    else if(E>2600)b=rough<E*.3?'plateau':'mount';
+    else if(E>2600)b=rough<E*.3&&f.neighbors.filter(j=>faces[j].elev>E*.6).length>=4?'plateau':'mount'; // Plateau: flach UND von Hochland umgeben
     else if(f.coastal&&T<4&&E>500)b='fjord';
     else if(f.coastal&&T>23&&M>.55&&E<250)b='mangrove';
     else if(f.flow>=flowCut&&E<1500&&T>-2)b='river';
@@ -206,6 +206,8 @@ function generateWorld(faces,s){
     else b=M<.2?'desert':M<.45?'savanna':M<.7?'grass':(T>23?'rain':'forest');
     f.biome=b;
   });
+  // Flusslauf: jede Flussfacette entwässert zum tiefsten Nachbarn (Segment Mitte → Mitte)
+  faces.forEach(f=>{f.down=null;if(f.biome!=='river')return;let m=null;for(const j of f.neighbors)if(!m||faces[j].elev<m.elev)m=faces[j];f.down=m.id});
 }
 
 // ---------- three.js ----------
@@ -364,7 +366,7 @@ const tMatS=new THREE.ShaderMaterial({
         mcr=vor2(vP*3200.0+fbm3(vP*900.0)*.5);
         mcov=maw*(1.0-crk)*smoothstep(-5.0,-2.0,eP)*smoothstep(.2,.55,fbm3(vP*600.0)+.75)*(1.0-tIn)*mix(1.0,1.0-smoothstep(.52,.66,mcr.x),aaM);}
       vec3 mcol=mix(vec3(.12,.27,.13),vec3(.22,.38,.15),fract(mcr.y*6.1))*mix(1.0,.55+.6*(1.0-mcr.x),aaM)*(.9+.15*m3);
-      float bw=(1.0-smoothstep(12.0,45.0,eP+m2*14.0+m1*8.0))*land*(1.0-maw)*(1.0-smoothstep(.15,.5,vX2.y));
+      float bw=(1.0-smoothstep(12.0,45.0,eP+m2*14.0+m1*8.0))*land*(1.0-maw)*(1.0-smoothstep(.15,.5,vX2.y))*(1.0-smoothstep(.15,.5,vX2.w)); // kein Strand an Fjord und im Flusstal
       // Dünen (Shader): asymmetrisch, Kämme gewellt
       if(vB.z>.01&&farD>0.0){float wp=fbm3(vP*140.0)*9.0+fbm3(vP*600.0)*2.2;
         du=(duneP(dot(vP,vec3(.83,.18,.53))*1496.0+wp)*.8+duneP(dot(vP,vec3(-.3,.9,.3))*1047.0+wp*1.3)*.2)*(.6+.4*fbm3(vP*45.0));}
@@ -452,7 +454,7 @@ const tMatS=new THREE.ShaderMaterial({
       // Flusstal: Auenwiese saftig, Kies- und Sandufer, Fluss (Wasser pro Pixel aus Feld vX2.z)
       float ftw=smoothstep(.15,.5,vX2.w)*land,riv=0.0,bank=0.0;
       if(ftw>0.0){float ra=abs(vX2.z+(vnoise(vP*7000.0)*.012+vnoise(vP*20000.0)*.004)*near);float fwR=max(fwidth(vX2.z),.002);
-        riv=(1.0-smoothstep(.05-fwR,.05+fwR,ra))*ftw;bank=(1.0-smoothstep(.06,.085+.02*m3,ra))*ftw*(1.0-riv);
+        riv=(1.0-smoothstep(.05-fwR,.05+fwR,ra))*ftw;bank=(1.0-smoothstep(.055,.068+.01*m3,ra))*ftw*(1.0-riv);
         vec3 au=mix(vec3(.24,.44,.15),vec3(.38,.52,.19),smoothstep(-.3,.4,m1))*(.85+.2*m3);
         vec3 kies=mix(vec3(.55,.52,.46),vec3(.68,.63,.52),smoothstep(-.3,.5,vnoise(vP*15000.0)))*(.9+.15*m3);
         au=mix(au,kies,bank);proc=mix(proc,au,ftw);mats=max(mats,ftw);}
@@ -472,7 +474,7 @@ const tMatS=new THREE.ShaderMaterial({
         vec3 sa=mix(vec3(.55,.37,.27),vec3(.68,.56,.40),smoothstep(-.5,.5,lay)*aaP+.5*(1.0-aaP));
         sa=mix(sa,vec3(.82,.74,.58),smoothstep(.75,.95,lay)*aaP*.7)*(.88+.15*m3); // helle Bänke
         float psl=smoothstep(.08,.16,slope+m2*.03);hs=mix(hs,sa,psl);
-        hs=mix(hs,vec3(.88,.91,.95),smoothstep(-6.0,-14.0,vT+m2*4.0)*smoothstep(.35,.7,fbm3(vP*1800.0))*.9*(1.0-psl));
+        hs=mix(hs,vec3(.88,.91,.95),smoothstep(.15,.4,smoothstep(-2.0,-12.0,vT+m2*3.0)+fbm3(vP*1800.0)*.5-.35)*.92*(1.0-psl));
         proc=mix(proc,hs,plw);mats=max(mats,plw);}
       // Vulkan: Basalt und Asche, Schwefel am Kraterrand, erkaltete Lavaströme hangabwärts, glühende Ströme oben, Lavasee im Krater
       float vuw=smoothstep(.04,.2,vX2.x)*land,lava=0.0,lake=0.0;
@@ -514,7 +516,7 @@ const tMatS=new THREE.ShaderMaterial({
         float gust=smoothstep(-.4,.5,fbm3(vP*120.0+vec3(tt*.01,0.0,0.0)));
         wh+=(swl*.65+swl2*.35)*.000022*ow*aaS*(.6+.4*wind);
         float cap=0.0;if(ow>0.0){float cq=smoothstep(.55,.95,swl*.6+swl2*.4)*aaS+.35*(1.0-aaS);
-          cap=smoothstep(.3,.6,vnoise(vP*12000.0+vec3(tt*.15,tt*.05,0.0))*.6+vnoise(vP*30000.0-tt*.1)*.4+.25*cq)*wind*gust*ow*(1.0-smoothstep(.4,.9,fp*12000.0*.16));}
+          cap=smoothstep(.22,.5,vnoise(vP*12000.0+vec3(tt*.15,tt*.05,0.0))*.6+vnoise(vP*30000.0-tt*.1)*.4+.12*cq)*smoothstep(-.55,.25,vnoise(vP*2200.0+vec3(tt*.02,0.0,0.0))+.2*vnoise(vP*700.0))*wind*gust*ow*(1.0-smoothstep(.4,.9,fp*12000.0*.16));}
         vec3 Nw=up,dpx=dFdx(vP),dpy=dFdy(vP),R1=cross(dpy,up),R2=cross(up,dpx);float det=dot(dpx,R1);
         if(abs(det)>0.0)Nw=normalize(abs(det)*up-sign(det)*(dFdx(wh)*R1+dFdy(wh)*R2));
         vec3 bed=mix(vec3(.72,.67,.50),vec3(.45,.47,.36),smoothstep(-.2,.5,m2))*(.85+.2*m3);
@@ -590,22 +592,30 @@ function duneProfile(ph){const s=ph/(2*Math.PI)-Math.floor(ph/(2*Math.PI));const
 function dune(d){const warp=nD(d,3,140)*9+nD(d,2,600)*2.2;
   const a=duneProfile(d.dot(DUNE_W)*DUNE_K+warp),b=duneProfile(d.dot(DUNE_W2)*DUNE_K*.7+warp*1.3);
   const mask=Math.min(1,Math.max(0,nD(d,2,45)*1.6+.75));return DUNE_M*(a*.75+b*.25*(1-mask*.5))*mask-DUNE_M*.3}
-const VU_C=.86,KA_F=300;
+const VU_C=.86,KA_F=170;
 function hK(x,y,z){let h=Math.imul(x|0,73856093)^Math.imul(y|0,19349663)^Math.imul(z|0,83492791);h=Math.imul(h^h>>>13,1274126177);h^=h>>>16;return (h>>>0)/4294967296}
 function vorK(x,y,z){const ix=Math.floor(x),iy=Math.floor(y),iz=Math.floor(z);let d1=9,id=0,id2=0;
   for(let a=-1;a<=1;a++)for(let b=-1;b<=1;b++)for(let c=-1;c<=1;c++){const cx=ix+a,cy=iy+b,cz=iz+c,px=cx+hK(cx,cy,cz)*.8+.1,py=cy+hK(cx+7,cy,cz)*.8+.1,pz=cz+hK(cx,cy+7,cz)*.8+.1,dd=(px-x)**2+(py-y)**2+(pz-z)**2;
     if(dd<d1){d1=dd;id=hK(cx+3,cy+5,cz+11);id2=hK(cx+13,cy+1,cz+3)}}
   return [Math.sqrt(d1),id,id2]}
 const S={e:0,t:0,r:0,g:0,b:0,v:0,gw:0,sw:0,dw:0,mw:0,tw:0,fw:0,rn:0,tg:0,sv:0,gl:0,sm:0,pf:0,ma:0,rf:0,vu:0,fj:0,ft:0,rvf:1,ka:0,pl:0};
+// Abstand zum Flusslauf (Segmente der Flussfacetten), leicht mäandernd; 1 = Facettenabstand*.8
+const RQ=new THREE.Vector3(),RQ2=new THREE.Vector3();
+function riverDist(fid,d){const sp=kR/1.05,a=sp*.1;RQ2.set(d.x+.31,d.y-.17,d.z+.23);RQ.set(d.x+a*nD(d,2,45),d.y+a*nD(RQ2,2,45),d.z+a*nD(RQ2.set(d.x-.29,d.y+.41,d.z-.13),2,45));
+  let m=1e9,sg=1;for(const j of cand[fid]){const f=faces[j];if(f.down==null)continue;const A=f.center,B=faces[f.down].center;
+    const bx=B.x-A.x,by=B.y-A.y,bz=B.z-A.z,px=RQ.x-A.x,py=RQ.y-A.y,pz=RQ.z-A.z,t=Math.max(0,Math.min(1,(px*bx+py*by+pz*bz)/(bx*bx+by*by+bz*bz)));
+    const dx=px-t*bx,dy=py-t*by,dz=pz-t*bz,q=dx*dx+dy*dy+dz*dz;if(q<m){m=q;sg=(A.y*B.z-A.z*B.y)*RQ.x+(A.z*B.x-A.x*B.z)*RQ.y+(A.x*B.y-A.y*B.x)*RQ.z<0?-1:1}}
+  return sg*Math.min(1,Math.sqrt(m)/(sp*.5))} // vorzeichenbehaftet: Nulllinie bleibt bei Interpolation erhalten
 function sample(fid,d){
   let ws=0,e=0,t=0,r=0,g=0,b=0,gw=0,sw=0,dw=0,mw=0,rw=0,tw=0,fw=0,rn=0,tg=0,sv=0,gl=0,sm=0,ma=0,rf=0,vu=0,fj=0,ft=0,ka=0,pl=0;
   for(const j of cand[fid]){const c=faces[j].center,dx=d.x-c.x,dy=d.y-c.y,dz=d.z-c.z,w=W(Math.sqrt(dx*dx+dy*dy+dz*dz)/kR);
-    if(w<=0)continue;ws+=w;const f=faces[j];if(f.biome==='grass')gw+=w;else if(f.biome==='steppe')sw+=w;else if(f.biome==='desert')dw+=w;else if(f.biome==='tundra')tw+=w;else if(f.biome==='forest')fw+=w;else if(f.biome==='rain'){fw+=w;rn+=w}else if(f.biome==='taiga'){fw+=w;tg+=w}else if(f.biome==='savanna'){sw+=w;sv+=w}else if(f.biome==='swamp')sm+=w;else if(f.biome==='mangrove')ma+=w;else if(f.biome==='reef')rf+=w;if(f.biome==='volcanic')vu+=w;else if(f.biome==='fjord'){fj+=w;rw+=w*.3}else if(f.biome==='river'){ft+=w;gw+=w}else if(f.biome==='karst')ka+=w;if(f.biome==='mount'||f.biome==='volcanic'){mw+=w;rw+=w}else if(f.biome==='plateau'){mw+=w;rw+=w*.12;pl+=w}else if(f.biome==='glacier'&&!f.water)rw+=w*.6;if(f.biome==='glacier')gl+=w;e+=w*f.elev;t+=w*f.temp;r+=w*fc[j][0];g+=w*fc[j][1];b+=w*fc[j][2]}
+    if(w<=0)continue;ws+=w;const f=faces[j];if(f.biome==='grass')gw+=w;else if(f.biome==='steppe')sw+=w;else if(f.biome==='desert')dw+=w;else if(f.biome==='tundra')tw+=w;else if(f.biome==='forest')fw+=w;else if(f.biome==='rain'){fw+=w;rn+=w}else if(f.biome==='taiga'){fw+=w;tg+=w}else if(f.biome==='savanna'){sw+=w;sv+=w}else if(f.biome==='swamp')sm+=w;else if(f.biome==='mangrove')ma+=w;else if(f.biome==='reef')rf+=w;if(f.biome==='volcanic')vu+=w;else if(f.biome==='fjord'){fj+=w;rw+=w*.12}else if(f.biome==='river'){ft+=w;gw+=w}else if(f.biome==='karst')ka+=w;if(f.biome==='mount'||f.biome==='volcanic'){mw+=w;rw+=w}else if(f.biome==='plateau'){mw+=w;rw+=w*.12;pl+=w}else if(f.biome==='glacier'&&!f.water)rw+=w*.6;if(f.biome==='glacier')gl+=w;e+=w*f.elev;t+=w*f.temp;r+=w*fc[j][0];g+=w*fc[j][1];b+=w*fc[j][2]}
   if(!(ws>0)){ws=1e-9}
   e/=ws;t/=ws;
   sm/=ws;pl/=ws;const pm=Math.min(1,Math.max(0,(pl-.2)/.4));
-  const amp=(140+.28*Math.abs(e))*(1-.75*sm)*(1-.92*pm); // Relief: Gebirge rauer als Ebenen, Sumpf flach
+  const fjA=Math.min(1,fj/ws/.4),amp=(140+.28*Math.abs(e))*(1-.75*sm)*(1-.92*pm)*(1-.45*fjA); // Relief: Gebirge rauer als Ebenen, Sumpf flach
   const det=nD(d,7,60)*2+(nD(d,3,9)*1.2);
+  if(e>0)e*=1-.45*fjA; // Fjordland niedriger, Wände weniger turmartig
   e+=amp*det;
   S.sm=sm;S.ma=ma/ws;S.rf=rf/ws;S.vu=vu;S.pf=sm>0?nD(d,3,800)+nD(d,2,1900)*.45:0;
   dw/=ws;if(dw>.02)e+=dw*dune(d);
@@ -614,13 +624,13 @@ function sample(fid,d){
   // Karst: Kegel-/Turmkarst aus Voronoi-Zellen (steile Flanken, runde Kuppen), dazwischen Dolinen
   ka/=ws;if(ka>.05){const km=Math.min(1,Math.max(0,(ka-.15)/.35));const v=vorK(d.x*KA_F,d.y*KA_F,d.z*KA_F);
     const r0=.18+.12*v[1],tw=Math.max(0,Math.min(1,(r0+.14-v[0])/.14)),tower=tw*tw*(3-2*tw)*Math.sqrt(Math.max(0,1-(v[0]/(r0+.14))**2));
-    const dol=Math.max(0,Math.min(1,(.12-Math.abs(v[0]-.62))/.12));if(e>0)e=e*(1-.5*km)+km*((v[1]>.25?1:0)*tower*(150+150*v[2])-45*dol*dol)}
+    const dol=Math.max(0,Math.min(1,(.12-Math.abs(v[0]-.62))/.12));if(e>0)e=e*(1-.5*km)+km*((v[1]>.25?1:0)*tower*(220+200*v[2])-45*dol*dol)}
   // Flusstal: mäandernder Fluss (Nulllinie eines Rauschfelds), Talsohle abgesenkt
-  ft/=ws;let rvf=1;if(ft>.05){rvf=nD(d,3,60)+.35*nD(d,2,220);const fm=Math.min(1,Math.max(0,(ft-.2)/.35)),a=Math.abs(rvf);
-    let sh=Math.max(0,Math.min(1,(.32-a)/.27));sh=sh*sh*(3-2*sh)*fm;if(e>0)e=Math.max(10*sh,e*(1-.7*sh)+8*sh);const ch=Math.max(0,Math.min(1,(.065-a)/.02))*fm;e-=6*ch}
+  ft/=ws;let rvf=1;if(ft>.05){rvf=riverDist(fid,d);const fm=Math.min(1,Math.max(0,(ft-.2)/.35)),a=Math.abs(rvf);
+    let sh=Math.max(0,Math.min(1,(.32-a)/.27));sh=sh*sh*(3-2*sh)*fm;if(e>0)e=Math.max(55*sh,e*(1-.6*sh)+8*sh);const ch=Math.max(0,Math.min(1,(.065-a)/.02))*fm;e-=6*ch}
   // Fjord: verzweigte Rinnen tief unter den Meeresspiegel schneiden, U-Profil mit Steilwänden
-  fj/=ws;let fch=0;if(fj>.05){const n1=Math.abs(nD(d,3,70)+.3*nD(d,2,220)),wd=.13+.04*nD(d,2,40),fm=Math.min(1,Math.max(0,(fj-.25)/.35));fch=Math.max(0,Math.min(1,(wd-n1)/.05));fch=fch*fch*(3-2*fch)*fm;
-    let sh=Math.max(0,Math.min(1,(wd*2.6-n1)/(wd*1.6)));sh=sh*sh*fm;if(e>0)e*=1-.55*sh;e=e*(1-fch)-240*fch}
+  fj/=ws;let fch=0;if(fj>.05){const n1=Math.abs(nD(d,3,70)+.3*nD(d,2,220)),wd=.13+.04*nD(d,2,40),fm=Math.min(1,Math.max(0,(fj-.25)/.35));fch=Math.max(0,Math.min(1,(wd-n1)/.11));fch=fch*fch*(3-2*fch)*fm;
+    let sh=Math.max(0,Math.min(1,(wd*3.4-n1)/(wd*2.4)));sh=sh*(2-sh)*fm;if(e>0)e*=1-.75*sh;e=e*(1-fch)-240*fch}
   // Hochplateau: Hochfläche in Stufen (flache Ebenen, steile Abbruchkanten), Canyons eingeschnitten
   if(pm>0&&e>0){const H=450,q=e/H,fq=q-Math.floor(q),st=Math.min(1,Math.max(0,(fq-.72)/.28));e=e*(1-pm)+pm*(Math.floor(q)+st*st*(3-2*st))*H;
     const cn=Math.abs(nD(d,3,90)+.3*nD(d,2,300)),cw=.06+.02*nD(d,2,50);let cc=Math.max(0,Math.min(1,(cw-cn)/.025));cc=cc*cc*(3-2*cc)*pm;
@@ -922,7 +932,8 @@ function buildTrees(C){
       const u=(i+.15+.7*rnd())*T_S,v=(j+.15+.7*rnd())*T_S;if((u-cu)**2+(v-cv)**2>T_R*T_R)continue;
       q.copy(f.center).addScaledVector(e,u).addScaledVector(n,v);d.copy(q).normalize();
       let own=true;const df=d.dot(f.center);for(const k of f.neighbors)if(d.dot(faces[k].center)>df){own=false;break}if(!own)continue;
-      const s=sample(f.id,d);if(s.ma>.3&&s.e>-4&&rnd()<s.ma*.85){q.multiplyScalar(scaleOf(Math.max(0,s.e))-.00002);L[6].push(q.x,q.y,q.z);M[6].push(rnd()*6.283,T_H*(.55+.3*rnd()),6+rnd()*.99,.9+.4*rnd());if(++cnt>=T_MAX)break;continue}
+      const s=sample(f.id,d);if(s.ft>.05&&Math.abs(s.rvf)<.1)continue; // keine Bäume im Flussbett
+      if(s.ma>.3&&s.e>-4&&rnd()<s.ma*.85){q.multiplyScalar(scaleOf(Math.max(0,s.e))-.00002);L[6].push(q.x,q.y,q.z);M[6].push(rnd()*6.283,T_H*(.55+.3*rnd()),6+rnd()*.99,.9+.4*rnd());if(++cnt>=T_MAX)break;continue}
       const fo=s.fw*Math.min(1,Math.max(0,(s.e-6)/20)),p=Math.min(1,Math.max(0,(fo-.25)/.4));
       const r0=rnd(),r1=rnd(),r2=rnd(),r3=rnd();let con=-1;
       if(p>0&&r0<=p*(.92+.08*s.rn))con=r3<s.rn?(r1<.68?2:3):r3<s.rn+s.tg?(r1<.9?5:1):(r1>=.65?1:0);
