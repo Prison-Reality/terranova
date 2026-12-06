@@ -32,6 +32,29 @@ button:focus-visible{outline:2px solid var(--acc);outline-offset:2px}
 .legend .off{opacity:.35}.legend .ab{display:inline-block;min-width:1.7em;font-weight:800}.legend small{color:var(--muted)}
 .kv{display:grid;grid-template-columns:auto auto;gap:2px 14px;margin-top:6px;font-size:14px}.kv span{color:var(--muted)}.kv b{font-weight:600;text-align:right;white-space:nowrap}
 body.clean .bar,body.clean .info,body.clean .legend{display:none!important}
+.snd{position:fixed;right:max(12px,env(safe-area-inset-right));top:max(12px,env(safe-area-inset-top));z-index:5;min-height:44px;display:flex;align-items:center;gap:8px;padding:0 14px 0 10px;font:600 14px/1 system-ui,sans-serif;color:#f4f1ea;background:rgba(20,22,26,.55);border:1px solid rgba(255,255,255,.25);border-radius:22px;backdrop-filter:blur(8px);-webkit-backdrop-filter:blur(8px);cursor:pointer}
+.snd:focus-visible{outline:2px solid #fff;outline-offset:2px}
+body.clean .snd{display:none}
+.kb{position:fixed;left:50%;transform:translateX(-50%);bottom:max(10px,env(safe-area-inset-bottom));width:min(760px,calc(100% - 20px));z-index:6;background:rgba(18,20,24,.86);color:#f4f1ea;border:1px solid rgba(255,255,255,.22);border-radius:18px;padding:12px;font:15px/1.3 system-ui,sans-serif;backdrop-filter:blur(10px);-webkit-backdrop-filter:blur(10px)}
+.kb[hidden],.kbhint[hidden],.kblbl[hidden]{display:none}
+.kb-cols{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:10px}
+.kb h3{margin:0 0 6px;font-size:13px;font-weight:600;opacity:.75}
+.kb-list{display:flex;flex-direction:column;gap:6px;max-height:42vh;overflow-y:auto}
+.kb-o{min-height:44px;display:flex;align-items:center;gap:8px;text-align:left;padding:6px 10px;border-radius:12px;border:1px solid rgba(255,255,255,.18);background:rgba(255,255,255,.06);color:inherit;font:inherit;cursor:pointer}
+.kb-o svg{flex:none}.kb-o small{display:block;opacity:.7;font-size:12px}
+.kb-o[aria-pressed=true]{border:2px solid #fff;background:rgba(255,255,255,.18);font-weight:600}
+.kb-o[aria-pressed=true]::after{content:"✓";margin-left:auto;font-weight:700}
+.kb-o:disabled{opacity:.45;text-decoration:line-through}
+.kb-satz{margin:10px 2px 8px;font-size:16px;font-weight:600}
+.kb-act{display:flex;gap:8px;flex-wrap:wrap}
+.kb-b{min-height:44px;padding:0 16px;border-radius:12px;border:1px solid rgba(255,255,255,.3);background:rgba(255,255,255,.1);color:#f4f1ea;font:600 15px system-ui,sans-serif;cursor:pointer}
+.kb-ok{background:#f4f1ea;color:#15171b;border-color:#f4f1ea}.kb-ok:disabled{background:transparent;color:#f4f1ea;opacity:.5;text-decoration:line-through}
+.kb-b:focus-visible,.kb-o:focus-visible{outline:2px solid #fff;outline-offset:2px}
+.kbhint{position:fixed;left:50%;transform:translateX(-50%);bottom:max(14px,env(safe-area-inset-bottom));z-index:6;display:flex;align-items:center;gap:12px;padding:8px 8px 8px 16px;background:rgba(18,20,24,.86);color:#f4f1ea;border:1px solid rgba(255,255,255,.25);border-radius:16px;font:600 15px system-ui,sans-serif;max-width:calc(100% - 20px)}
+.kblbl{position:fixed;z-index:4;transform:translate(-50%,-100%);pointer-events:none;padding:4px 9px;background:rgba(18,20,24,.78);color:#f4f1ea;border:1px solid rgba(255,255,255,.3);border-radius:10px;font:600 13px/1.25 system-ui,sans-serif;white-space:nowrap;text-align:center}
+.kblbl small{display:block;font-weight:400;opacity:.85}
+@media(max-width:600px){.kb-cols{grid-template-columns:minmax(0,1fr)}.kb-list{flex-direction:row;flex-wrap:wrap;max-height:none}.kb-o{flex:1 1 auto}}
+body:not(.clean) .snd{top:auto;bottom:max(12px,env(safe-area-inset-bottom));right:50%;transform:translateX(50%)}
 @media(max-width:700px){.legend{display:none}h1{font-size:15px}}
 </style>
 </head>
@@ -46,6 +69,18 @@ body.clean .bar,body.clean .info,body.clean .legend{display:none!important}
   <button class="btn" id="pent" aria-pressed="false">Fünfecke</button>
   <button class="btn" id="reset">Zurück</button>
 </div>
+<button id="snd" class="snd" aria-pressed="false" aria-label="Ton"><svg viewBox="0 0 24 24" width="22" height="22" aria-hidden="true"><path d="M4 9h4l5-4v14l-5-4H4z" fill="currentColor"/><g class="wv" style="display:none" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M16 9a4 4 0 0 1 0 6"/><path d="M18.5 6.5a7.5 7.5 0 0 1 0 11"/></g><g class="x" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M16 9l5 6M21 9l-5 6"/></g></svg><span>Ton einschalten</span></button>
+<div id="kb" class="kb" hidden role="dialog" aria-label="Klappbuch: Auftrag geben">
+  <div class="kb-cols">
+    <section><h3>Wer</h3><div id="kbWer" class="kb-list"></div></section>
+    <section><h3>Tut</h3><div id="kbTut" class="kb-list"></div></section>
+    <section><h3>Was / Wo</h3><div id="kbWo" class="kb-list"></div></section>
+  </div>
+  <p id="kbSatz" class="kb-satz"></p>
+  <div class="kb-act"><button id="kbOk" class="kb-b kb-ok">✓ Auftrag erteilen</button><button id="kbNo" class="kb-b">✗ Schließen</button></div>
+</div>
+<div id="kbHint" class="kbhint" hidden><span id="kbHintT">Tippe auf das Ziel</span><button id="kbHintX" class="kb-b">✗ Abbrechen</button></div>
+<div id="kbLbl" class="kblbl" hidden></div>
 <div class="info" id="info"><b>Wird geladen …</b></div>
 <div class="legend" id="legend"></div>
 <script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
@@ -1419,10 +1454,11 @@ function settlerTick(dt,t){
     if((night||evening)&&o.job){const j=o.job;if(j.load>0){if(j.ph!=='tragen'&&j.ph!=='abliefern'){jobRelease(j);j.ph='tragen';o.tgt=S.pile;o.stuck=0;j.arrived=false}}else jobEnd(o)}
     if((night||evening)&&!o.job){if(o.st!=='home'&&o.st!=='sit'){o.st='home';o.stuck=0}o.tgt=seat}
     else if(o.st==='home'||o.st==='sit'){o.st='idle';o.tm=Math.random()*3}
-    if(o.st==='idle'&&o.tm<=0&&!night&&!evening)chooseAction(o,S,tod);
+    if(night||evening)o.order=null;
+    if(o.st==='idle'&&o.tm<=0&&!night&&!evening){if(o.order)orderStep(o,S,t);else chooseAction(o,S,tod)}
     if(o.job)jobTick(o,dt,S,t);
     if(o.st==='idle'&&o.tm<=0){ // neues Ziel: von mehreren Kandidaten das am wenigsten erkundete, auf Land
-      let best=null,bv=2;for(let k=0;k<8;k++){const an=Math.random()*6.283,r=range*(.3+.7*Math.sqrt(Math.random())),d=offsetDir(fire,B,Math.cos(an)*r,Math.sin(an)*r),fi=faceOf(d,o.f);
+      const ctr=o.order&&o.order.tut==='erkunden'&&o.order.ziel||fire,rg=ctr===fire?range:.007;let best=null,bv=2;for(let k=0;k<8;k++){const an=Math.random()*6.283,r=rg*(.3+.7*Math.sqrt(Math.random())),d=offsetDir(ctr,B,Math.cos(an)*r,Math.sin(an)*r),fi=faceOf(d,o.f);
         if(!walkable(d,fi,null,1))continue;const v=fmAt(d)+Math.random()*.2;if(v<bv){bv=v;best=d}}
       if(best){o.tgt=best;o.st='walk';o.tm=40;o.stuck=0}else o.tm=1}
     const jm=o.st==='job'&&o.job&&(o.job.ph==='gehen'||o.job.ph==='tragen'),carry=o.job&&o.job.load>0?o.job.a.tempo:1;
@@ -1497,7 +1533,7 @@ const ACTIONS={
   feuerholz:{id:'feuerholz',verb:'Sammeln',objekt:'Feuerholz',satz:'{wer} sammelt Feuerholz',
     takt:1.2,kap:4,tempo:.85,haltung:'arm',
     // Ziel: Baum mit Totholz im erkundeten Gebiet, nicht reserviert; Bewertung: Weg hin + halber Weg zurück
-    ziel(o,S,t){let best=null,bv=1e9;for(const q of S.dead){if(q.n<=0||q.resv||t-q.bad<30)continue;if(fmAt(q.pos)<.5&&!exploredJS(q.pos))continue;
+    ziel(o,S,t){const P=o.job&&o.job.pref;if(P&&P.n>0&&!P.resv)return P;let best=null,bv=1e9;for(const q of S.dead){if(q.n<=0||q.resv||t-q.bad<30)continue;if(fmAt(q.pos)<.5&&!exploredJS(q.pos))continue;
       const v=o.d.distanceTo(q.stand)+.5*q.stand.distanceTo(S.fire);if(v<bv){bv=v;best=q}}return best},
     hat:q=>q.n>0,
     nimm(q){if(q.n<=0)return false;q.n--;q.sticks.forEach((m,i)=>m.visible=i<q.n);return true},
@@ -1508,7 +1544,7 @@ function jobStart(o,aid){o.job={a:ACTIONS[aid],ph:'suchen',load:0,n:0,tm:0,res:n
 function jobRelease(j){if(j&&j.res){j.res.resv=null;j.res=null}}
 function jobEnd(o){jobRelease(o.job);o.job=null;o.st='idle';o.tm=.3+Math.random()*.8}
 function jobTick(o,dt,S,t){const j=o.job,A=j.a;
-  if(j.ph==='suchen'){const r=A.ziel(o,S,t);if(!r){jobEnd(o);o.tm=4;return}j.res=r;r.resv=o;o.tgt=r.stand;o.stuck=0;j.ph='gehen';j.arrived=false}
+  if(j.ph==='suchen'){const r=A.ziel(o,S,t);if(!r){jobEnd(o);o.tm=4;if(o.order&&o.order.tut===A.id)o.order=null;return}j.res=r;r.resv=o;o.tgt=r.stand;o.stuck=0;j.ph='gehen';j.arrived=false}
   else if(j.ph==='gehen'){if(j.arrived){j.arrived=false;j.ph='arbeiten';j.tm=A.takt;j.half=false}}
   else if(j.ph==='arbeiten'){turnTo(o,j.res.pos,Math.min(1,dt*4));j.tm-=dt;const u=1-j.tm/A.takt;
     if(!j.half&&u>.5){j.half=true;if(A.nimm(j.res)){j.load++;j.n++;auSfx(A.ton.takt(j.n),o.d)}}
@@ -1527,8 +1563,16 @@ function chooseAction(o,S,tod){
 
 // ---------- Ton: Web Audio mit Bussen (Ambiente, Welt, UI), alles synthetisiert; startet beim ersten Tippen ----------
 const AU={ctx:null,on:true,voices:0,L:{},lv:{},fireBoost:0,bw:{},bwT:0,stepT:0,night:0};
-function auInit(){if(AU.ctx){if(AU.ctx.state!=='running')AU.ctx.resume();return}
-  const AC=window.AudioContext||window.webkitAudioContext;if(!AC)return;const c=AU.ctx=new AC();
+// iOS: Ton nur nach einer Geste (touchend/click), im selben Aufruf entsperren; Lautlos-Schalter: Audio-Sitzung "playback" bzw. stilles <audio>-Element
+function auUnlock(){const c=AU.ctx;if(!c)return;try{if(navigator.audioSession)navigator.audioSession.type='playback'}catch(e){}
+  if(!AU.el){try{const n=4410,b=new ArrayBuffer(44+n*2),v=new DataView(b),w=(o,t)=>{for(let i=0;i<t.length;i++)v.setUint8(o+i,t.charCodeAt(i))};
+    w(0,'RIFF');v.setUint32(4,36+n*2,true);w(8,'WAVEfmt ');v.setUint32(16,16,true);v.setUint16(20,1,true);v.setUint16(22,1,true);v.setUint32(24,44100,true);v.setUint32(28,88200,true);v.setUint16(32,2,true);v.setUint16(34,16,true);w(36,'data');v.setUint32(40,n*2,true);
+    const el=AU.el=new Audio(URL.createObjectURL(new Blob([b],{type:'audio/wav'})));el.loop=true;el.setAttribute('playsinline','');el.volume=.01;const pr=el.play();if(pr&&pr.catch)pr.catch(()=>{})}catch(e){}}
+  else if(AU.el.paused){const pr=AU.el.play();if(pr&&pr.catch)pr.catch(()=>{})}
+  try{const sb=c.createBuffer(1,1,22050),src=c.createBufferSource();src.buffer=sb;src.connect(c.destination);src.start(0)}catch(e){}
+  if(c.state!=='running'){const pr=c.resume();if(pr&&pr.then)pr.then(auBtn,auBtn)}auBtn()}
+function auInit(){if(AU.ctx){auUnlock();return}
+  const AC=window.AudioContext||window.webkitAudioContext;if(!AC)return;let c;try{c=AU.ctx=new AC()}catch(e){return}c.onstatechange=auBtn;
   const comp=c.createDynamicsCompressor();comp.threshold.value=-20;comp.ratio.value=4;comp.connect(c.destination);
   AU.master=c.createGain();AU.master.gain.value=AU.on?.8:0;AU.master.connect(comp);AU.ana=c.createAnalyser();AU.ana.fftSize=2048;AU.master.connect(AU.ana);
   for(const k of ['amb','world','ui']){AU[k]=c.createGain();AU[k].connect(AU.master)}AU.amb.gain.value=.75;
@@ -1541,9 +1585,15 @@ function auInit(){if(AU.ctx){if(AU.ctx.state!=='running')AU.ctx.resume();return}
   AU.L.wind=loop(wb,'lowpass',420,.7,AU.amb);AU.L.whistle=loop(wb,'bandpass',950,22,AU.amb);AU.L.leaves=loop(wb,'bandpass',3200,.7,AU.amb);
   AU.L.surf=loop(bb,'lowpass',900,.5,AU.amb);AU.L.deep=loop(bb,'lowpass',150,.8,AU.amb);AU.L.water=loop(wb,'bandpass',1150,.9,AU.amb);
   AU.L.insects=loop(wb,'bandpass',6400,7,AU.amb);AU.L.fire=loop(bb,'lowpass',240,.7,AU.world);
+  auUnlock();
 }
-function auToggle(){AU.on=!AU.on;if(AU.master)AU.master.gain.setTargetAtTime(AU.on?.8:0,AU.ctx.currentTime,.05);const b=document.getElementById('snd');if(b){b.setAttribute('aria-pressed',AU.on);b.textContent=AU.on?'Ton an':'Ton aus'}}
-for(const ev of ['pointerdown','touchend','keydown'])addEventListener(ev,auInit,{passive:true});
+function auToggle(){AU.on=!AU.on;if(AU.master)AU.master.gain.setTargetAtTime(AU.on?.8:0,AU.ctx.currentTime,.05);auBtn()}
+// Ton-Knopf (immer sichtbar): Lautsprecher-Symbol mit Text, Zustand auch als Text (nicht nur Farbe)
+function auBtn(){const b=document.getElementById('snd');if(!b)return;const run=AU.ctx&&AU.ctx.state==='running',on=run&&AU.on;
+  b.setAttribute('aria-pressed',on);b.querySelector('span').textContent=!run?'Ton einschalten':AU.on?'Ton an':'Ton aus';b.querySelector('.wv').style.display=on?'':'none';b.querySelector('.x').style.display=on?'none':''}
+document.getElementById('snd').addEventListener('click',e=>{e.stopPropagation();const run=AU.ctx&&AU.ctx.state==='running';if(!AU.ctx||!run){AU.on=true;auInit();if(AU.master)AU.master.gain.value=.8}else auToggle();auBtn()});
+for(const ev of ['pointerdown','touchend'])document.getElementById('snd').addEventListener(ev,e=>e.stopPropagation(),{passive:true}); // Knopf entscheidet selbst
+for(const ev of ['touchend','click','pointerdown','keydown'])addEventListener(ev,auInit,{passive:true});
 addEventListener('keydown',e=>{if(e.key==='m'||e.key==='M')auToggle()});
 // Ort -> Lautstärke und Stereo-Position (Abstand zur Kamera, Lage im Bild)
 const AV=new THREE.Vector3();
@@ -1618,6 +1668,81 @@ function auTick(dt,t){
   else AU.L.fire.g.gain.setTargetAtTime(0,now,.1);
   AU.lv=lv;
 }
+// ---------- Klappbuch (erste Befehlsstufe, Entwurf Kap. 10): Siedler antippen -> WER / TUT / WAS-WO -> ggf. Ziel antippen ----------
+// Ein Befehl überschreibt die Eigeninitiative, bis er erledigt ist; abends enden alle Befehle (Bedürfnisse gehen vor).
+const IC={ // Symbole (Form), immer mit Text
+  holz:'<svg width="22" height="22" viewBox="0 0 24 24" aria-hidden="true"><g fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><path d="M3 15l17-6M4 19l17-6M5 11l15-5"/></g></svg>',
+  erk:'<svg width="22" height="22" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="9" fill="none" stroke="currentColor" stroke-width="2"/><path d="M15.5 8.5l-2 5-5 2 2-5z" fill="currentColor"/></svg>',
+  gehen:'<svg width="22" height="22" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3c-3.3 0-6 2.6-6 5.9C6 13.3 12 21 12 21s6-7.7 6-12.1C18 5.6 15.3 3 12 3z" fill="none" stroke="currentColor" stroke-width="2"/><circle cx="12" cy="9" r="2.2" fill="currentColor"/></svg>',
+  auto:'<svg width="22" height="22" viewBox="0 0 24 24" aria-hidden="true"><path d="M20 12a8 8 0 1 1-2.3-5.6M20 4v5h-5" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg>',
+  alle:'<svg width="22" height="22" viewBox="0 0 24 24" aria-hidden="true"><circle cx="8" cy="8" r="3" fill="currentColor"/><circle cx="16" cy="8" r="3" fill="currentColor"/><path d="M2 20c0-4 3-6 6-6s6 2 6 6M10 20c0-4 3-6 6-6s6 2 6 6" fill="none" stroke="currentColor" stroke-width="2"/></svg>',
+  m:'<svg width="22" height="22" viewBox="0 0 24 24" aria-hidden="true"><circle cx="10" cy="14" r="5" fill="none" stroke="currentColor" stroke-width="2"/><path d="M14 10l6-6M15 4h5v5" fill="none" stroke="currentColor" stroke-width="2"/></svg>',
+  w:'<svg width="22" height="22" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="9" r="5" fill="none" stroke="currentColor" stroke-width="2"/><path d="M12 14v8M8.5 18.5h7" fill="none" stroke="currentColor" stroke-width="2"/></svg>'};
+const TUT={
+  feuerholz:{t:'Feuerholz sammeln',ic:'holz',ein:'sammelt Feuerholz',mehr:'sammeln Feuerholz',wo:[['naechst','Am nächsten Baum','am nächsten Baum'],['tippen','Baum antippen','an dem Baum, den du antippst']]},
+  erkunden:{t:'Erkunden',ic:'erk',ein:'erkundet',mehr:'erkunden',wo:[['frei','Wo es noch unbekannt ist',', wo es noch unbekannt ist'],['tippen','Ort antippen','rund um den Ort, den du antippst']]},
+  gehen:{t:'Hierhin gehen',ic:'gehen',ein:'geht',mehr:'gehen',wo:[['tippen','Ort antippen','zu dem Ort, den du antippst']]},
+  auto:{t:'Selbst entscheiden',ic:'auto',ein:'entscheidet wieder selbst',mehr:'entscheiden wieder selbst',wo:[['-','–','']]}};
+const KB={open:false,wer:null,tut:'feuerholz',wo:'naechst',wait:false,sel:null,mark:null,msgT:0};
+const $=id=>document.getElementById(id);
+function kbNight(){if(!settlers)return false;const tod=(settlers.clock/DAY+.08)%1;return tod>.66}
+function kbWho(){return KB.wer==='alle'?settlers.list:settlers.list.filter(o=>o.name===KB.wer)}
+function kbRender(){if(!settlers)return;const T=TUT[KB.tut];if(!T.wo.some(w=>w[0]===KB.wo))KB.wo=T.wo[0][0];
+  const btn=(grp,val,html,on)=>`<button class="kb-o" data-g="${grp}" data-v="${val}" aria-pressed="${on}">${html}</button>`;
+  $('kbWer').innerHTML=settlers.list.map(o=>btn('wer',o.name,`${IC[o.sex]}<span>${o.name}<small>${o.sex==='w'?'Frau':'Mann'} · ${kbDoing(o)}</small></span>`,KB.wer===o.name)).join('')+btn('wer','alle',`${IC.alle}<span>Alle</span>`,KB.wer==='alle');
+  $('kbTut').innerHTML=Object.entries(TUT).map(([k,v])=>btn('tut',k,`${IC[v.ic]}<span>${v.t}</span>`,KB.tut===k)).join('');
+  $('kbWo').innerHTML=T.wo.map(([k,t])=>btn('wo',k,`<span>${t}</span>`,KB.wo===k)).join('');
+  const alle=KB.wer==='alle',w=T.wo.find(x=>x[0]===KB.wo),night=kbNight();
+  $('kbSatz').textContent=night?'✗ Es wird dunkel: alle gehen ans Feuer. Aufträge erst wieder am Morgen.':'„'+(alle?'Alle':KB.wer)+' '+(alle?T.mehr:T.ein)+(w[2]?(w[2][0]===','?'':' ')+w[2]:'')+'.“';
+  $('kbOk').disabled=night;$('kbOk').textContent=night?'✗ Nicht möglich':KB.wo==='tippen'?'✓ Weiter: Ziel antippen':'✓ Auftrag erteilen'}
+function kbDoing(o){if(o.st==='sit')return 'sitzt am Feuer';if(o.st==='home')return 'geht zum Feuer';const j=o.job,O=o.order;
+  if(j)return (j.ph==='tragen'||j.ph==='abliefern'?'bringt Holz zum Feuer':j.ph==='arbeiten'?'hebt Äste auf':'holt Feuerholz')+(j.load?' ('+j.load+'/'+j.a.kap+')':'');
+  if(O&&O.tut==='gehen')return O.arr?'wartet dort':'geht zum Ziel';if(O&&O.tut==='erkunden')return 'erkundet (Auftrag)';return 'erkundet'}
+function kbOpen(o){KB.open=true;KB.wer=o?o.name:KB.wer||settlers.list[0].name;KB.sel=o||KB.sel;$('kb').hidden=false;$('kbHint').hidden=true;KB.wait=false;kbRender()}
+function kbClose(){KB.open=false;KB.wait=false;$('kb').hidden=true;$('kbHint').hidden=true}
+function kbHint(t){$('kbHintT').textContent=t;$('kbHint').hidden=false;$('kb').hidden=true}
+$('kb').addEventListener('click',e=>{const b=e.target.closest('.kb-o');if(!b)return;KB[b.dataset.g]=b.dataset.v;if(b.dataset.g==='wer'){const o=settlers.list.find(q=>q.name===b.dataset.v);if(o)KB.sel=o}kbRender();auSfx&&AU.ctx&&SFX.crackle(.25,0,AU.ctx.currentTime)});
+$('kbNo').onclick=kbClose;$('kbHintX').onclick=()=>{KB.wait=false;$('kbHint').hidden=true;kbOpen(null)};
+$('kbOk').onclick=()=>{if(kbNight())return;if(KB.wo==='tippen'){KB.wait=true;kbHint(KB.tut==='feuerholz'?'Tippe auf einen Baum mit Ästen am Boden':'Tippe auf den Ort, wohin '+(KB.wer==='alle'?'alle gehen sollen':KB.wer+' gehen soll'))}else{kbGive(null,null);kbClose()}};
+for(const id of ['kb','kbHint'])for(const ev of ['pointerdown','touchend','wheel'])$(id).addEventListener(ev,e=>e.stopPropagation(),{passive:true});
+// Befehl an die Siedler übergeben. Wer Holz trägt, bringt es erst zum Stapel (Entwurf Kap. 8)
+function kbGive(ziel,tree){const S=settlers;for(const o of kbWho()){
+  if(KB.tut==='auto'){o.order=null;continue}
+  const O={tut:KB.tut,ziel:ziel&&ziel.clone(),tree,arr:false,tries:0};
+  if(o.job){if(o.job.load>0&&KB.tut!=='feuerholz'){jobRelease(o.job);if(o.job.ph!=='abliefern'){o.job.ph='tragen';o.tgt=S.pile;o.stuck=0;o.job.arrived=false}}else if(KB.tut!=='feuerholz'||tree)jobEnd(o);else{o.order=O;continue}}
+  if(o.st==='walk'){o.st='idle'}o.tm=0;o.order=O}
+  KB.mark=ziel?ziel.clone():tree?tree.pos.clone():null;KB.markT=performance.now()/1000;if(AU.ctx)SFX.thud(.25,0,AU.ctx.currentTime)}
+// Ausführung je Siedler (aus settlerTick, wenn der Siedler frei ist)
+function orderStep(o,S,t){const O=o.order;
+  if(O.tut==='feuerholz'){if(!o.job){jobStart(o,'feuerholz');o.job.pref=O.tree;O.tree=null}return true}
+  if(O.tut==='gehen'||O.tut==='erkunden'&&O.ziel){
+    if(!O.arr){if(o.d.distanceTo(O.ziel)<(O.tut==='gehen'?.0005:.0009)){O.arr=true;if(O.tut==='gehen'){o.tm=20;return true}}
+      else{if(++O.tries>6){o.order=null;return false}o.st='walk';o.tgt=O.ziel.clone();o.tm=90;o.stuck=0;return true}}
+    if(O.tut==='gehen'){o.order=null;return false}}
+  return false} // Erkunden: freie Erkundung (um das Ziel herum) übernimmt
+// Tippen: im Zielmodus Ziel setzen, sonst Siedler wählen; true = Tipp verbraucht
+function tapDir(x,y){ndc.set(x/innerWidth*2-1,-(y/innerHeight)*2+1);ray.setFromCamera(ndc,camera);const hit=ray.intersectObjects(terrainOn&&coarse?[coarse.mesh,...tileGrp.children.filter(o=>o.isMesh)]:[mesh])[0];return hit?planet.worldToLocal(hit.point.clone()).normalize():null}
+const KV=new THREE.Vector3();
+function scr(o,up){o.g.getWorldPosition(KV);KV.addScaledVector(KV.clone().normalize(),up||0);KV.project(camera);return [(KV.x+1)/2*innerWidth,(1-KV.y)/2*innerHeight,KV.z]}
+function orderTap(x,y){if(!settlers||!settlers.G.visible)return false;const S=settlers;
+  if(KB.wait){const d=tapDir(x,y);if(!d)return true;
+    if(KB.tut==='feuerholz'){let best=null,bd=.0025;for(const q of S.dead){const v=q.tree.d.distanceTo(d);if(v<bd&&q.n>0){bd=v;best=q}}
+      if(!best){kbHint('Dort liegt kein Totholz. Tippe auf einen Baum mit Ästen am Boden');return true}kbGive(null,best)}
+    else{if(!walkable(d,faceOf(d,S.ff),null,1)){kbHint('Dort kann niemand hin (Wasser oder zu steil). Tippe woanders hin');return true}kbGive(d,null)}
+    kbClose();return true}
+  let best=null,bd=46;for(const o of S.list){const [sx,sy,z]=scr(o,.0005);if(z>1)continue;const v=Math.hypot(sx-x,sy-y);if(v<bd){bd=v;best=o}}
+  if(best){KB.sel=best;kbOpen(best);return true}
+  if(KB.open||KB.sel){KB.sel=null;kbClose();return true}return false}
+// Anzeige: Ring unter dem gewählten Siedler, Namensschild mit Tätigkeit (Text), Zielfahne
+let kbRing=null,kbFlag=null,kbLT=0;
+function orderUiTick(t){if(!settlers)return;const S=settlers;
+  if(!kbRing){kbRing=new THREE.Mesh(new THREE.RingGeometry(.5,.66,32).rotateX(-Math.PI/2),new THREE.MeshBasicMaterial({color:0xffffff,side:THREE.DoubleSide,transparent:true,opacity:.9,depthTest:false}));kbRing.renderOrder=5;kbRing.frustumCulled=false;
+    kbFlag=new THREE.Group();const m=new THREE.Mesh(partsGeo([[.08,1.6,.08,0,.8,0,'#e8e2d6'],[.04,.42,.62,0,1.38,.3,'#f4f1ea'],[.5,.08,.5,0,.02,0,'#8a8478']]),animMat);m.frustumCulled=false;kbFlag.add(m);S.G.add(kbFlag);kbFlag.scale.setScalar(.0005)}
+  const o=KB.sel;if(o&&S.G.visible){if(kbRing.parent!==o.g)o.g.add(kbRing);kbRing.visible=true;kbRing.position.y=.04;kbRing.scale.setScalar(1+.08*Math.sin(t*4))}else kbRing.visible=false;
+  const mk=KB.mark&&S.list.some(q=>q.order&&(q.order.ziel||q.job&&q.job.pref));kbFlag.visible=!!(mk&&S.G.visible);if(kbFlag.visible)placeAnimal({g:kbFlag},KB.mark,S.B?S.B[0].clone():startFx.B[0].clone(),0);
+  const L=$('kbLbl');if(o&&S.G.visible){const [x,y,z]=scr(o,.0013);if(z<1){L.hidden=false;L.style.left=x+'px';L.style.top=y+'px';if(t-kbLT>.25){kbLT=t;L.innerHTML=`${o.name} · ${o.sex==='w'?'Frau':'Mann'}<small>${kbDoing(o)}</small>`}}else L.hidden=true}else L.hidden=true;
+  if(KB.open&&t-(KB.rT||0)>1){KB.rT=t;for(const b of $('kbWer').querySelectorAll('.kb-o')){const q=S.list.find(o=>o.name===b.dataset.v),sm=b.querySelector('small');if(q&&sm)sm.textContent=(q.sex==='w'?'Frau':'Mann')+' · '+kbDoing(q)}
+    const n=kbNight();if(n!==KB.nightShown){KB.nightShown=n;kbRender()}}}
 // ---------- Fog of War: erkundete Facetten, Nebelkarte, Zoomgrenze ----------
 let visited=[],startFace=-1,maxD=8;const FOG_MAX=64,FOG_START_R=.016;
 function pickStart(){ // gemäßigtes Land, ringsum Land, bevorzugt Grasland/Wald/Steppe
@@ -1655,8 +1780,7 @@ function fogInit(){
 if(DEBUG){const bar=document.querySelector('.bar'),b1=document.createElement('button'),b2=document.createElement('button');
   b1.className=b2.className='btn';b1.textContent='Aufdecken';b2.textContent='Alles aufdecken';
   b1.onclick=()=>{qInv.copy(planet.quaternion).invert();visit(new THREE.Vector3(0,0,1).applyQuaternion(qInv),.03)};
-  b2.onclick=()=>{SHU.fogAll.value=1;updateMaxD()};const b3=document.createElement('button');b3.className='btn';b3.id='snd';b3.setAttribute('aria-pressed','true');b3.textContent='Ton an';b3.onclick=()=>{auInit();auToggle()};
-  const st=document.createElement('span');st.id='stat';st.className='btn';st.style.cssText='font:12px/1.3 system-ui;padding:6px 10px';bar.append(b1,b2,b3,st)}
+  b2.onclick=()=>{SHU.fogAll.value=1;updateMaxD()};  const st=document.createElement('span');st.id='stat';st.className='btn';st.style.cssText='font:12px/1.3 system-ui;padding:6px 10px';bar.append(b1,b2,st)}
 // Debug-Statuszeile (Text statt Farbe): Uhrzeit, Holzvorrat, Feuer, wer was tut
 let statT=0;function statusTick(){const n=performance.now();if(n-statT<500||!settlers)return;statT=n;const S=settlers,tod=(S.clock/DAY+.08)%1,h=(5+tod*24)%24;
   const jobs=S.list.map(o=>o.name+(o.sex==='w'?' (w)':' (m)')+': '+(o.job?o.job.a.objekt+' · '+o.job.ph+(o.job.load?' '+o.job.load+'/'+o.job.a.kap:''):o.st==='sit'?'sitzt am Feuer':o.st==='home'?'geht zum Feuer':'erkundet')).join(' | ');
@@ -1736,6 +1860,7 @@ function zoomTo(d,now){distTarget=Math.min(maxD,Math.max(MIN_D,d));if(now)dist=d
 const MIN_D=1.012;
 const ray=new THREE.Raycaster(),ndc=new THREE.Vector2();
 function pick(x,y){
+  if(orderTap(x,y))return;
   ndc.set(x/innerWidth*2-1,-(y/innerHeight)*2+1);ray.setFromCamera(ndc,camera);
   const hit=ray.intersectObjects(terrainOn&&coarse?[coarse.mesh,...tileGrp.children.filter(o=>o.isMesh)]:[mesh])[0];
   let id=-1;if(hit){const d=planet.worldToLocal(hit.point.clone()).normalize();let best=-2;for(const f of faces){const v=f.center.dot(d);if(v>best){best=v;id=f.id}}}
@@ -1794,7 +1919,7 @@ function loop(){
   let lo=0,hi=t*TILT_MAX;
   if(!pose(hi,t)){lo=0;for(let i=0;i<14;i++){const m=(lo+hi)/2;if(pose(m,t))lo=m;else hi=m}pose(lo,t)}
   tiltNow=camera.userData.th;
-  terrainTick();labelTick();grassTick(Math.min(.05,(performance.now()-lastF)/1000));treeTick(performance.now()/1000);faunaTick(Math.min(.05,(performance.now()-lastF)/1000),performance.now()/1000);settlerTick(Math.min(.05,(performance.now()-lastF)/1000),performance.now()/1000);auTick(Math.min(.05,(performance.now()-lastF)/1000),performance.now()/1000);if(DEBUG)statusTick();
+  terrainTick();labelTick();grassTick(Math.min(.05,(performance.now()-lastF)/1000));treeTick(performance.now()/1000);faunaTick(Math.min(.05,(performance.now()-lastF)/1000),performance.now()/1000);settlerTick(Math.min(.05,(performance.now()-lastF)/1000),performance.now()/1000);auTick(Math.min(.05,(performance.now()-lastF)/1000),performance.now()/1000);if(DEBUG)statusTick();orderUiTick(performance.now()/1000);
   const nr=Math.max(.0004,(dist-1)*.05);if(Math.abs(camera.near-nr)>1e-5){camera.near=nr;camera.updateProjectionMatrix()}
   tMatS.uniforms.camL.value.copy(camera.position);planet.worldToLocal(tMatS.uniforms.camL.value);tMatS.uniforms.time.value=performance.now()/1000;
   atmo.material.uniforms.alt.value=cloudMat.uniforms.alt.value=dist-1;if(clouds)clouds.visible=dist-1>.3&&view==='biome';fadeTick();shadowPass();
