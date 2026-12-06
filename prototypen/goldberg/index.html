@@ -349,7 +349,8 @@ const tMatS=new THREE.ShaderMaterial({
       // Wald: Kronendach als Ersatz (Impostor) für ferne Bäume; nah stehen instanzierte Bäume, dort Waldboden
       float fo=smoothstep(.25,.65,vFo)*land,tIn=tGrow*(1.0-smoothstep(tR*.55,tR*.95,length(vP-tCen)));
       float cano=fo*(1.0-tIn);vec2 cr=vec2(1.0,0.0);float aaC=1.0-smoothstep(.2,.45,fp*2600.0);
-      float rf=vFt.y;if(cano>0.0)cr=vor2(vP*mix(2600.0,1900.0,rf)+fbm3(vP*900.0)*.6);
+      float rf=vFt.y,tg=vFt.x;if(cano>0.0)cr=vor2(vP*mix(mix(2600.0,1900.0,rf),3800.0,tg)+fbm3(vP*900.0)*.6);
+      float tcone=max(0.0,1.0-cr.x/.42),tsw=smoothstep(.5,-6.0,vT+m2*3.0);
       float bw=(1.0-smoothstep(12.0,45.0,eP+m2*14.0+m1*8.0))*land;
       // Dünen (Shader): asymmetrisch, Kämme gewellt
       if(vB.z>.01&&farD>0.0){float wp=fbm3(vP*140.0)*9.0+fbm3(vP*600.0)*2.2;
@@ -359,7 +360,7 @@ const tMatS=new THREE.ShaderMaterial({
         float aaN=1.0-smoothstep(.12,.35,fp*30000.0*.159);float sw=clamp(vB.z+bw*.6,0.0,1.0);
         float h=mix(relief(vP),rip*.35+vnoise(vP*30000.0)*.15*aaN,sw)*.00005*near*(.4+.6*mats)+vB.z*du*.00028*farD+vB.w*fbm3(vP*2400.0)*.00007*near
           +vTu*(vnoise(vP*16000.0)*aaN*.6-poly*.8)*.00002*near
-          +cano*(1.0-cr.x*cr.x)*aaC*.00012*(1.0+.6*rf*fract(cr.y*3.7))*farD+cano*vnoise(vP*11000.0)*.000015*near;
+          +cano*mix(1.0-cr.x*cr.x,tcone*1.3,tg)*aaC*.00012*(1.0+.6*rf*fract(cr.y*3.7))*farD+cano*vnoise(vP*11000.0)*.000015*near;
         vec3 dpx=dFdx(vP),dpy=dFdy(vP),R1=cross(dpy,N),R2=cross(N,dpx);float det=dot(dpx,R1);
         vec3 grad=sign(det)*(dFdx(h)*R1+dFdy(h)*R2);N=normalize(abs(det)*N-grad);}
       // (2) Grasland: sattes Grün, trockene Flecken, dunkle Senken, feines Rauschen
@@ -400,8 +401,13 @@ const tMatS=new THREE.ShaderMaterial({
       vec3 lr=mix(vec3(.16,.33,.10),vec3(.30,.46,.12),fract(cr.y*5.1));lr=mix(lr,vec3(.40,.50,.18),step(.86,cr.y));
       lr=mix(lr,vec3(.62,.50,.30),step(.975,cr.y)*.7);lf=mix(lf,lr,rf);
       lf*=mix(1.0,mix(.55,.4,rf)+mix(.55,.7,rf)*(1.0-cr.x),aaC);lf*=.9+.15*m3;
+      // Taiga: schmale dunkle Fichtenkronen mit Lücken, bei Frost Schnee auf Kronen und Boden
+      vec3 lt=mix(vec3(.09,.17,.12),vec3(.15,.24,.17),fract(cr.y*7.0))*mix(1.0,.5+.7*tcone,aaC)*(.9+.15*m3);
+      lt=mix(lt,vec3(.84,.87,.92),tsw*.55*tcone*aaC);lf=mix(lf,lt,tg);
+      float tgap=mix(1.0,mix(.75,1.0-smoothstep(.32,.44,cr.x),aaC),tg);
       vec3 fl=mix(vec3(.30,.26,.17),vec3(.24,.30,.15),smoothstep(-.2,.4,m2))*(.85+.2*m3);fl=mix(fl,mix(vec3(.17,.24,.10),vec3(.26,.20,.13),smoothstep(-.2,.4,m1))*(.85+.2*m3),rf);
-      vec3 fot=mix(fl,lf,cano/max(fo,1e-3));
+      vec3 ft=mix(vec3(.33,.36,.24),vec3(.55,.55,.44),smoothstep(.2,.6,fbm3(vP*4000.0))*.6)*(.85+.2*m3);ft=mix(ft,vec3(.88,.91,.95)*(.95+.05*m3),tsw*.92);
+      fl=mix(fl,ft,tg);vec3 fot=mix(fl,lf,cano/max(fo,1e-3)*tgap);
       vec3 proc=(gr*vB.x+st*vB.y+de*vB.z+mt*vB.w+tu*vTu+fot*fo)/max(1e-4,vB.x+vB.y+vB.z+vB.w+vTu+fo);
       float m4=vnoise(vP*26000.0);proc*=.86+(.18*(m3*.5+.5)+.12*(m4*.5+.5))*near+.15*(1.0-near);
       // Strand: warm Sand, kalt Kies; nasser Saum dunkler
@@ -479,7 +485,7 @@ const S={e:0,t:0,r:0,g:0,b:0,v:0,gw:0,sw:0,dw:0,mw:0,tw:0,fw:0,rn:0,tg:0,sv:0};
 function sample(fid,d){
   let ws=0,e=0,t=0,r=0,g=0,b=0,gw=0,sw=0,dw=0,mw=0,rw=0,tw=0,fw=0,rn=0,tg=0,sv=0;
   for(const j of cand[fid]){const c=faces[j].center,dx=d.x-c.x,dy=d.y-c.y,dz=d.z-c.z,w=W(Math.sqrt(dx*dx+dy*dy+dz*dz)/kR);
-    if(w<=0)continue;ws+=w;const f=faces[j];if(f.biome==='grass')gw+=w;else if(f.biome==='steppe')sw+=w;else if(f.biome==='desert')dw+=w;else if(f.biome==='tundra')tw+=w;else if(f.biome==='forest')fw+=w;else if(f.biome==='rain'){fw+=w;rn+=w}else if(f.biome==='savanna'){sw+=w;sv+=w}if(f.biome==='mount'||f.biome==='volcanic'){mw+=w;rw+=w}else if(f.biome==='plateau'){mw+=w;rw+=w*.35}else if(f.biome==='glacier'&&!f.water)rw+=w*.6;e+=w*f.elev;t+=w*f.temp;r+=w*fc[j][0];g+=w*fc[j][1];b+=w*fc[j][2]}
+    if(w<=0)continue;ws+=w;const f=faces[j];if(f.biome==='grass')gw+=w;else if(f.biome==='steppe')sw+=w;else if(f.biome==='desert')dw+=w;else if(f.biome==='tundra')tw+=w;else if(f.biome==='forest')fw+=w;else if(f.biome==='rain'){fw+=w;rn+=w}else if(f.biome==='taiga'){fw+=w;tg+=w}else if(f.biome==='savanna'){sw+=w;sv+=w}if(f.biome==='mount'||f.biome==='volcanic'){mw+=w;rw+=w}else if(f.biome==='plateau'){mw+=w;rw+=w*.35}else if(f.biome==='glacier'&&!f.water)rw+=w*.6;e+=w*f.elev;t+=w*f.temp;r+=w*fc[j][0];g+=w*fc[j][1];b+=w*fc[j][2]}
   if(!(ws>0)){ws=1e-9}
   e/=ws;t/=ws;
   const amp=140+.28*Math.abs(e); // Relief: Gebirge rauer als Ebenen
@@ -713,20 +719,21 @@ const T_R=.016,T_S=.00042,T_ALT=.032,T_H=.0011,T_MAX=12000;
 let trees=[],tCenter=new THREE.Vector3(9,9,9),treeInfo={n:0,ms:0};
 const treeMat=new THREE.ShaderMaterial({
   uniforms:{grow:{value:1},time:{value:0},sunL:tMatS.uniforms.sunL,camL:tMatS.uniforms.camL,cenL:{value:new THREE.Vector3()},R:{value:T_R},haze:tMatS.uniforms.haze},
-  vertexShader:`attribute vec3 iPos;attribute vec4 iP;attribute float part;uniform float time,R,grow;uniform vec3 cenL,camL;varying vec3 vNw,vUp,vL;varying float vDist,vPart,vY;varying vec4 vI;
+  vertexShader:`attribute vec3 iPos;attribute vec4 iP;attribute float part;uniform float time,R,grow;uniform vec3 cenL,camL;varying vec3 vNw,vUp,vL;varying float vDist,vPart,vY,vSn;varying vec4 vI;
     void main(){vL=position+fract(iP.z)*10.0;vec3 up=normalize(iPos);vec3 t0=normalize(cross(abs(up.y)>.98?vec3(1,0,0):vec3(0,1,0),up)),t1=cross(up,t0);
       float c=cos(iP.x),s=sin(iP.x);vec3 bx=t0*c+t1*s,bz=-t0*s+t1*c;
       float fade=1.0-smoothstep(R*.55,R*.95,length(iPos-cenL));float h=iP.y*fade*grow;
       float w=sin(time*.9+dot(iPos,vec3(3000.,2000.,2500.)))*.025*position.y*position.y;
-      vec3 p=iPos+(bx*position.x+bz*position.z)*h*iP.w+up*position.y*h+t0*w*h;
+      vec3 p=iPos+(bx*position.x+bz*position.z)*h*abs(iP.w)+up*position.y*h+t0*w*h;vSn=step(iP.w,0.0);
       vNw=normalize(bx*normal.x+bz*normal.z+up*normal.y);vUp=up;vPart=part;vY=position.y;vI=iP;vDist=length(camL-p);
       gl_Position=projectionMatrix*modelViewMatrix*vec4(p,1.0);}`,
-  fragmentShader:`uniform vec3 sunL,haze;varying vec3 vNw,vUp,vL;varying float vDist,vPart,vY;varying vec4 vI;
+  fragmentShader:`uniform vec3 sunL,haze;varying vec3 vNw,vUp,vL;varying float vDist,vPart,vY,vSn;varying vec4 vI;
     ${NOISE_GLSL}
     void main(){float k=floor(vI.z),v=fract(fract(vI.z)*13.7),ln=vnoise(vL*22.0)*.6+vnoise(vL*55.0)*.4;
-      vec3 leaf=k<.5?mix(vec3(.22,.34,.12),vec3(.38,.47,.17),v):k<1.5?mix(vec3(.10,.20,.11),vec3(.16,.27,.15),v):k<2.5?(v>.965?vec3(.72,.64,.20):mix(mix(vec3(.17,.36,.10),vec3(.42,.56,.16),v),vec3(.30,.42,.10),step(.7,v)*.5)):k<3.5?mix(vec3(.24,.38,.12),vec3(.36,.48,.16),v):mix(vec3(.28,.33,.13),vec3(.40,.43,.18),v);
+      vec3 leaf=k<.5?mix(vec3(.22,.34,.12),vec3(.38,.47,.17),v):k<1.5?mix(vec3(.10,.20,.11),vec3(.16,.27,.15),v):k<2.5?(v>.965?vec3(.72,.64,.20):mix(mix(vec3(.17,.36,.10),vec3(.42,.56,.16),v),vec3(.30,.42,.10),step(.7,v)*.5)):k<3.5?mix(vec3(.24,.38,.12),vec3(.36,.48,.16),v):k<4.5?mix(vec3(.28,.33,.13),vec3(.40,.43,.18),v):mix(vec3(.08,.16,.11),vec3(.13,.22,.15),v);
       vec3 base=mix(vec3(.25,.19,.13),leaf*(.75+.35*vY)*(.86+.3*ln),vPart);
       vec3 N=normalize(vNw);float dif=max(dot(N,sunL),0.0),sky=dot(N,vUp)*.5+.5;
+      base=mix(base,vec3(.86,.89,.94),vSn*vPart*smoothstep(.5,.85,dot(N,vUp)+ln*.35)*.8);
       float ao=mix(.55,1.0,smoothstep(.2,1.0,vY));
       vec3 col=base*(mix(vec3(.20,.19,.17),vec3(.40,.45,.54),sky)*ao+dif*vec3(1.0,.95,.85)*.9);
       col=mix(col,haze,(1.0-exp(-vDist*3.2))*.55);gl_FragColor=vec4(col,1.0);}`
@@ -736,7 +743,10 @@ function treeGeo(kind){const conifer=kind===1; // Stamm (Sechseck-Prisma) + Kron
   const add=(g,part,c)=>{g=g.index?g.toNonIndexed():g;g.computeVertexNormals();const o=P.length/3,p=g.attributes.position.array,n=g.attributes.normal.array,r=new THREE.Vector3(),m=new THREE.Vector3();
     for(let i=0;i<p.length;i+=3){m.set(n[i],n[i+1],n[i+2]);if(c){r.set(p[i]-c[0],p[i+1]-c[1],p[i+2]-c[2]).normalize();m.lerp(r,.75).normalize()}
       P.push(p[i],p[i+1],p[i+2]);N.push(m.x,m.y,m.z);A.push(part);I.push(o+i/3)}g.dispose()};
-  if(kind===4){ // Schirmakazie: dünner Stamm, gegabelt, flache breite Krone
+  if(kind===5){ // Fichte (Taiga): schlank, vier gestufte Kegel
+    const tr=new THREE.CylinderGeometry(.02,.035,.25,5,1,true);tr.translate(0,.12,0);add(tr,0);
+    for(const [r,h,y] of [[.17,.36,.32],[.14,.32,.5],[.105,.28,.67],[.07,.24,.83]]){const c=new THREE.ConeGeometry(r,h,7,1);c.translate(0,y,0);add(c,1,[0,y-h*.6,0])}
+  }else if(kind===4){ // Schirmakazie: dünner Stamm, gegabelt, flache breite Krone
     const tr=new THREE.CylinderGeometry(.018,.03,.4,5,1,true);tr.translate(0,.2,0);add(tr,0);
     for(const [ax,az] of [[.1,.04],[-.08,-.06]]){const b=new THREE.CylinderGeometry(.01,.016,.24,4,1,true);b.translate(0,.12,0);b.rotateZ(-ax*3.2);b.rotateX(az*3.2);b.translate(0,.36,0);add(b,0)}
     for(const [x,y,z,r] of [[0,.6,0,.36],[.2,.57,.08,.22],[-.18,.58,-.1,.22]]){const c=new THREE.IcosahedronGeometry(r,1);c.scale(1,.17,1);c.translate(x,y,z);add(c,1,[x,y-.12,z])}
@@ -761,7 +771,7 @@ function treeGeo(kind){const conifer=kind===1; // Stamm (Sechseck-Prisma) + Kron
   g.setAttribute('part',new THREE.Float32BufferAttribute(A,1));g.setIndex(I);return g;
 }
 function buildTrees(C){
-  const t0=performance.now(),L=[[],[],[],[],[]],M=[[],[],[],[],[]],e=new THREE.Vector3(),n=new THREE.Vector3(),q=new THREE.Vector3(),d=new THREE.Vector3(),Y=new THREE.Vector3(0,1,0),X=new THREE.Vector3(1,0,0);
+  const t0=performance.now(),L=[[],[],[],[],[],[]],M=[[],[],[],[],[],[]],e=new THREE.Vector3(),n=new THREE.Vector3(),q=new THREE.Vector3(),d=new THREE.Vector3(),Y=new THREE.Vector3(0,1,0),X=new THREE.Vector3(1,0,0);
   const near=faces.filter(f=>f.center.distanceTo(C)<T_R+kR);let cnt=0;
   for(const f of near){
     if(f.water)continue;
@@ -775,16 +785,16 @@ function buildTrees(C){
       let own=true;const df=d.dot(f.center);for(const k of f.neighbors)if(d.dot(faces[k].center)>df){own=false;break}if(!own)continue;
       const s=sample(f.id,d),fo=s.fw*Math.min(1,Math.max(0,(s.e-6)/20)),p=Math.min(1,Math.max(0,(fo-.25)/.4));
       const r0=rnd(),r1=rnd(),r2=rnd(),r3=rnd();let con=-1;
-      if(p>0&&r0<=p*(.92+.08*s.rn))con=r3<s.rn?(r1<.68?2:3):(r1>=.65?1:0);
+      if(p>0&&r0<=p*(.92+.08*s.rn))con=r3<s.rn?(r1<.68?2:3):r3<s.rn+s.tg?(r1<.9?5:1):(r1>=.65?1:0);
       else if(s.sv>0&&r0<s.sv*Math.min(1,Math.max(0,(s.e-25)/50))*.05*(1+nD(d,2,300)))con=4;
       if(con<0)continue;q.multiplyScalar(scaleOf(s.e)-.00002);
-      const hm=con===1?1.1:con===2?(r2>.85?1.9:1.3):con===3?1.55:con===4?.85:1;
-      L[con].push(q.x,q.y,q.z);M[con].push(rnd()*6.283,T_H*(.7+.55*rnd())*hm,con+r2*.99,con===2?(.9+.5*rnd()):con===4?(1.2+.5*rnd()):(.8+.4*rnd()));
+      const hm=con===1?1.1:con===2?(r2>.85?1.9:1.3):con===3?1.55:con===4?.85:con===5?1.35:1;
+      L[con].push(q.x,q.y,q.z);M[con].push(rnd()*6.283,T_H*(.7+.55*rnd())*hm,con+r2*.99,con===2?(.9+.5*rnd()):con===4?(1.2+.5*rnd()):con===5?(.75+.25*rnd())*(s.t<-1-rnd()*5?-1:1):(.8+.4*rnd()));
       if(++cnt>=T_MAX)break;
     }
   }
   for(const t of trees){planet.remove(t);t.geometry.dispose()}trees=[];
-  for(let k=0;k<5;k++){if(!L[k].length)continue;const g=treeGeo(k);g.setAttribute('iPos',new THREE.InstancedBufferAttribute(new Float32Array(L[k]),3));g.setAttribute('iP',new THREE.InstancedBufferAttribute(new Float32Array(M[k]),4));
+  for(let k=0;k<6;k++){if(!L[k].length)continue;const g=treeGeo(k);g.setAttribute('iPos',new THREE.InstancedBufferAttribute(new Float32Array(L[k]),3));g.setAttribute('iP',new THREE.InstancedBufferAttribute(new Float32Array(M[k]),4));
     g.instanceCount=L[k].length/3;const m=new THREE.Mesh(g,treeMat);m.frustumCulled=false;planet.add(m);trees.push(m)}
   tCenter.copy(C);treeInfo={n:cnt,ms:Math.round(performance.now()-t0)};
 }
