@@ -288,7 +288,7 @@ function build(regen){
     ap.push(a.x,a.y,a.z,b.x,b.y,b.z,b.x,b.y,b.z,h1.x,h1.y,h1.z,b.x,b.y,b.z,h2.x,h2.y,h2.z)});
   const ag=new THREE.BufferGeometry();ag.setAttribute('position',new THREE.Float32BufferAttribute(ap,3));
   arrows=new THREE.LineSegments(ag,new THREE.LineBasicMaterial({color:0xffffff}));arrows.visible=view==='plates';planet.add(arrows);
-  recolor();showInfo();renderLegend();faceLand();if(typeof buildLabels==='function')buildLabels();
+  recolor();showInfo();renderLegend();faceLand();if(typeof buildLabels==='function')buildLabels();if(typeof buildClouds==='function')buildClouds();
   if(typeof clearTerrain==='function'){clearTerrain();terrainDirty=true;if(terrainOn)buildTerrain()}
 }
 function faceLand(){ // größte Landmasse zur Kamera drehen (Annahme: Startansicht soll Land zeigen)
@@ -988,6 +988,37 @@ function treeTick(t){
   for(const m of trees)m.visible=true;treeMat.uniforms.grow.value=gr;treeMat.uniforms.time.value=t;
   treeMat.uniforms.cenL.value.copy(tCenter).multiplyScalar(gS);tMatS.uniforms.tCen.value.copy(tCenter).multiplyScalar(gS);
 }
+// ---------- Wolken: Bedeckung aus dem Klima (Breitengürtel × Feuchte), Muster zieht mit dem Wind ----------
+const CL_R=1.03;let clouds=null;
+const cloudMat=new THREE.ShaderMaterial({transparent:true,depthWrite:false,
+  uniforms:{sunL:tMatS.uniforms.sunL,time:tMatS.uniforms.time,alt:{value:1}},
+  vertexShader:`attribute float cover;varying float vC;varying vec3 vP,vWn,vV;
+    void main(){vC=cover;vP=normalize(position);vec4 w=modelMatrix*vec4(position,1.0);vWn=normalize(w.xyz);vV=normalize(cameraPosition-w.xyz);gl_Position=projectionMatrix*viewMatrix*w;}`,
+  fragmentShader:`uniform vec3 sunL;uniform float time,alt;varying float vC;varying vec3 vP,vWn,vV;
+    ${NOISE_GLSL}
+    vec3 rotY(vec3 p,float a){float c=cos(a),s=sin(a);return vec3(c*p.x+s*p.z,p.y,-s*p.x+c*p.z);}
+    float cl(vec3 p,float t){float la=abs(p.y);
+      // Zonalwind: Passat (Ost) in den Tropen, Westwind in mittleren Breiten, polarer Ostwind
+      float u=la<.5?-.6:la<.9?1.0:-.4;u=mix(-.6,1.0,smoothstep(.42,.58,la));u=mix(u,-.4,smoothstep(.86,.94,la));
+      vec3 q=rotY(p,u*t*.004);q+=vec3(fbm3(q*3.0),fbm3(q*3.0+5.2),fbm3(q*3.0+9.7))*.12;
+      return fbm3(q*5.0)*.55+fbm3(q*16.0)*.3+vnoise(q*55.0)*.1+vnoise(q*140.0)*.05;}
+    void main(){float P=120.0,t0=mod(time,P),w=abs(t0/P*2.0-1.0); // zwei Phasen überblenden, damit die Scherung nicht endlos streift
+      float n=mix(cl(vP,t0),cl(vP+vec3(3.1,0.0,1.7),mod(time+P*.5,P)),w);
+      float th=mix(.55,-.45,vC);float a=smoothstep(th,th+.3,n)*.93;
+      float l=dot(vP,sunL);vec3 c=mix(vec3(.30,.33,.40),vec3(1.0,.99,.97),smoothstep(-.15,.45,l));c*=.9+.1*smoothstep(th,th+.6,n);
+      float lim=1.0-max(dot(vWn,vV),0.0);a=min(1.0,a*(1.0+lim*.6));
+      gl_FragColor=vec4(c,a*smoothstep(.3,.75,alt)*smoothstep(-.35,.05,l+.2));}`});
+function buildClouds(){
+  if(clouds){planet.remove(clouds);clouds.geometry.dispose()}
+  const fcv=faces.map(f=>{const a=Math.abs(f.lat);
+    const zone=a<10?.8:a<20?.45:a<35?.12:a<42?.4:a<65?.85:a<75?.55:.4; // ITCZ, Passat, Subtropenhoch, Sturmgürtel, polar
+    const m=f.water?.7:f.moist,bi=f.biome==='rain'?.25:f.biome==='desert'?-.3:0;
+    return Math.max(0,Math.min(1,zone*(.35+.75*m)+bi))});
+  const g=new THREE.SphereGeometry(CL_R,160,100),P=g.attributes.position,cv=new Float32Array(P.count),v=new THREE.Vector3();
+  for(let i=0;i<P.count;i++){v.fromBufferAttribute(P,i).normalize();let best=-2,bi=0;for(const f of faces){const d=f.center.dot(v);if(d>best){best=d;bi=f.id}}
+    let s=fcv[bi]*2,ws=2;for(const j of faces[bi].neighbors){const w=Math.max(0,faces[j].center.dot(v)-best+.004)/.004;s+=fcv[j]*w;ws+=w}cv[i]=s/ws}
+  g.setAttribute('cover',new THREE.BufferAttribute(cv,1));clouds=new THREE.Mesh(g,cloudMat);clouds.renderOrder=1;planet.add(clouds);
+}
 // ---------- Schatten-Pass: Terrain und Bäume aus Sonnensicht in eine Tiefentextur ----------
 const DEPTH_FS=`#include <packing>
     void main(){gl_FragColor=packDepthToRGBA(gl_FragCoord.z);}`;
@@ -1123,7 +1154,7 @@ function loop(){
   terrainTick();labelTick();grassTick(Math.min(.05,(performance.now()-lastF)/1000));treeTick(performance.now()/1000);
   const nr=Math.max(.0004,(dist-1)*.05);if(Math.abs(camera.near-nr)>1e-5){camera.near=nr;camera.updateProjectionMatrix()}
   tMatS.uniforms.camL.value.copy(camera.position);planet.worldToLocal(tMatS.uniforms.camL.value);tMatS.uniforms.time.value=performance.now()/1000;
-  atmo.material.uniforms.alt.value=dist-1;fadeTick();shadowPass();
+  atmo.material.uniforms.alt.value=cloudMat.uniforms.alt.value=dist-1;if(clouds)clouds.visible=dist-1>.3&&view==='biome';fadeTick();shadowPass();
   renderer.render(scene,camera);requestAnimationFrame(loop);
   // Auflösung automatisch senken, wenn das Gerät nicht hinterherkommt (Ziel ~40 fps)
   const now=performance.now();ftAvg=ftAvg*.95+(now-lastF)*.05;lastF=now;
