@@ -107,14 +107,15 @@ function makeFauna(){
   const dir=(x,y)=>offsetDir(F.c,B,x,y);
   const okPos=d=>d.distanceTo(F.pond)>F.pr*1.4;
   // Hirsche: Herde mit gemeinsamem Ziel, einzelne grasen oder gehen
-  const herd={c:dir(-.004,.002),t:0};const DS=.0005/1.6;
+  let hc=dir(-.004,.002);for(let k=0;k<40&&wetAt(hc,{});k++)hc=dir((rnd()-.5)*.016,(rnd()-.5)*.016);const herd={c:hc,t:0};const DS=.0005/1.6;
   for(let i=0;i<6;i++){const g=new THREE.Group();G.add(g);mk(deerBody,g);if(i===0)mk(antler,g);const legs=[];
     for(const [x,z] of [[.16,.45],[-.16,.45],[.16,-.42],[-.16,-.42]]){const p=new THREE.Group();p.position.set(x,.78,z);g.add(p);mk(leg,p);legs.push(p)}
     g.scale.setScalar(DS*(i===0?1.1:.85+.15*rnd()));
-    list.push({type:'deer',g,legs,d:herd.c.clone().add(new THREE.Vector3((rnd()-.5)*.002,(rnd()-.5)*.002,(rnd()-.5)*.002)).normalize(),h:B[0].clone(),tgt:null,st:'graze',tm:rnd()*4,ph:rnd()*6,sp:.00016})}
+    let d0=null;for(let k=0;k<40&&!d0;k++){const c=herd.c.clone().add(new THREE.Vector3((rnd()-.5)*.002,(rnd()-.5)*.002,(rnd()-.5)*.002)).normalize();if(okPos(c)&&!wetAt(c,{}))d0=c}
+    list.push({type:'deer',g,legs,d:d0||herd.c.clone(),h:B[0].clone(),tgt:null,st:'graze',tm:rnd()*4,ph:rnd()*6,sp:.00016})}
   // Kaninchen: kurze Sprünge in Busch- und Wiesennähe
   for(let i=0;i<7;i++){const g=new THREE.Group();G.add(g);mk(rabbit,g);g.scale.setScalar(.00048/.5*.55);
-    const a=rnd()*6.283,r=.002+.009*rnd();list.push({type:'rabbit',g,d:dir(Math.cos(a)*r,Math.sin(a)*r),h:B[1].clone(),st:'sit',tm:rnd()*3,ph:0,hop:0})}
+    let d0=null;for(let k=0;k<40&&!d0;k++){const a=rnd()*6.283,r=.002+.009*rnd(),c=dir(Math.cos(a)*r,Math.sin(a)*r);if(okPos(c)&&!wetAt(c,{}))d0=c}if(!d0)d0=dir(.002,0);list.push({type:'rabbit',g,d:d0,h:B[1].clone(),st:'sit',tm:rnd()*3,ph:0,hop:0})}
   // Enten auf dem Tümpel
   for(let i=0;i<3;i++){const g=new THREE.Group();G.add(g);mk(duck,g);g.scale.setScalar(.0002/.5);
     list.push({type:'duck',g,a:rnd()*6.283,r:.25+.35*rnd(),w:(rnd()<.5?-1:1)*(.08+.06*rnd()),ph:rnd()*6})}
@@ -177,11 +178,12 @@ function faunaTick(dt,t){
   const threat=d=>{let m=9,away=null;for(const [p,k] of TH){const r=d.distanceTo(p)/k;if(r<m){m=r;away=d.clone().sub(p)}}if(away){away.addScaledVector(d,-away.dot(d));if(away.lengthSq()<1e-16)away.copy(F.B[0]);away.normalize()}return {r:m,away}};
   // Herdenziel: weiter wandern, Tümpel meiden, möglichst weit weg von Siedlern und Feuer
   const pickHerd=(from,away)=>{let best=null,bs=-1;for(let k=0;k<10;k++){let c;if(away&&k<6){const a=(Math.random()-.5)*1.4,h=away.clone().applyAxisAngle(from,a);c=from.clone().addScaledVector(h,.007+.004*Math.random()).normalize()}
-      else c=offsetDir(F.c,F.B,(Math.random()-.5)*.03,(Math.random()-.5)*.03);if(c.distanceTo(F.pond)<F.pr*3)continue;const sc=Math.min(threat(c).r,.012)+(exploredJS(c)?.002:0);if(sc>bs){bs=sc;best=c}}return best};
+      else c=offsetDir(F.c,F.B,(Math.random()-.5)*.03,(Math.random()-.5)*.03);if(c.distanceTo(F.pond)<F.pr*3||wetAt(c,{}))continue;const sc=Math.min(threat(c).r,.012)+(exploredJS(c)?.002:0);if(sc>bs){bs=sc;best=c}}return best};
   const H=fauna.herd;H.t-=dt;if(H.t<=0){H.t=12+Math.random()*10;const c=pickHerd(H.c,null);if(c)H.c=c}
   if(threat(H.c).r<.008){const T=threat(H.c);const c=pickHerd(H.c,T.away);if(c)H.c=c;H.t=15}
   flockTick(dt);
   for(const o of fauna.list){
+    if((o.type==='deer'||o.type==='rabbit')&&!o.leap&&o.d&&wetAt(o.d,o)){for(let k=0;k<30;k++){const c=offsetDir(F.c,F.B,(Math.random()-.5)*.02,(Math.random()-.5)*.02);if(c.distanceTo(F.pond)>F.pr*1.4&&!wetAt(c,o)&&!exploredJS(c)||k===29&&!wetAt(c,o)){o.d.copy(c);break}}} /* Landtiere nie im Wasser */
     if(o.type==='deer'&&o.leap){const r=leapTick(o,dt),e=Math.sin(Math.PI*r.u);o.legs[0].rotation.x=o.legs[1].rotation.x=-1.0*e;o.legs[2].rotation.x=o.legs[3].rotation.x=.9*e;
       placeAnimal(o,o.d,o.h,r.lift);o.g.rotateX(-.35*Math.cos(Math.PI*r.u));o.g.children[0].rotation.x=-.1;o.g.visible=exploredJS(o.d);continue}
     if(o.type==='deer'){o.tm-=dt;const T=threat(o.d);
