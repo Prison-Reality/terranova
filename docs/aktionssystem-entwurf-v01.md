@@ -294,6 +294,10 @@ Christian hat die Grundbedürfnisse festgelegt: **Schlafen, Essen, Trinken, Fort
 | Einsamkeit | lange ohne andere | Plaudern (hingehen, Gemurmel), Abend am Feuer | sucht Gesellschaft |
 | Nähe | langsam (Erwachsene) | Zweisamkeit unter dem Fell | Paar mit größter Sehnsucht zieht sich zurück, nur wenn Hunger, Durst, Kälte und Angst erfüllt sind |
 
+| Gesundheit (krank) | Wunden (Kratzer beim Sammeln, Stürze), Entzündung, Gift (giftige Pilze/Beeren), Verdorbenes | Wunden heilen, Gift baut sich ab; Ausruhen beschleunigt | ab 50 langsamer (-30 %), keine Zweisamkeit ab 40 |
+
+Giftiges lernt die Gruppe beim ersten Vorfall („Wissen ist Fortschritt“): danach lässt sie die Sorte stehen und wirft sie aus dem Vorrat. Giftige Varianten sind an der Form erkennbar (Pilz: hoch, flacher Hut mit Punkten, Ring; Beeren: große Einzelbeeren).
+
 **Ausgewogen statt fester Reihenfolge:** Wer frei ist, bewertet alle Möglichkeiten mit einem Wert von 0 bis 1 (eigene Bedürfnisse nach Dringlichkeit, Gruppenbedarf Feuerholz und Nahrung, Feuer nachlegen) und nimmt die höchste. Erkunden ist der Rest, den Angst kleiner macht. So trinkt, wer durstig ist, und arbeitet für die Gruppe, wer versorgt ist.
 
 **Anzeige:** Namensschild und Klappbuch zeigen die zwei dringendsten Bedürfnisse als Text („durstig, müde“, sonst „zufrieden“). Ab 85 schwebt ein Symbol über dem Kopf, jedes mit eigener Form: Schale (Hunger), Tropfen (Durst), Schlafblasen (Müdigkeit), Eiskreuz (Kälte), Ausrufezeichen (Angst), zwei Köpfe, einer dunkel (Einsamkeit).
