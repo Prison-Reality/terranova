@@ -1617,8 +1617,13 @@ function auInit(){if(AU.ctx){auUnlock();return}
   AU.L.wind=loop(wb,'lowpass',420,.7,AU.amb);AU.L.whistle=loop(wb,'bandpass',950,22,AU.amb);AU.L.leaves=loop(wb,'bandpass',3200,.7,AU.amb);
   AU.L.surf=loop(bb,'lowpass',900,.5,AU.amb);AU.L.deep=loop(bb,'lowpass',150,.8,AU.amb);AU.L.water=loop(wb,'bandpass',1150,.9,AU.amb);
   AU.L.insects=loop(wb,'bandpass',6400,7,AU.amb);AU.L.fire=loop(bb,'lowpass',240,.7,AU.world);
-  auUnlock();
+  auUnlock();auLoad();
 }
+// Echte Aufnahmen (CC0, Freesound; Quellen in sounds/QUELLEN.md) für Feuer, Bach und Vögel; bis sie geladen sind oder falls das Laden scheitert: Synthese
+const SMP={feuer:'sounds/feuer.mp3',bach:'sounds/bach.mp3',voegel:'sounds/voegel.mp3'};AU.S={};
+function auLoad(){const c=AU.ctx;for(const [k,url] of Object.entries(SMP)){fetch(url).then(r=>{if(!r.ok)throw 0;return r.arrayBuffer()}).then(b=>new Promise((ok,no)=>{const pr=c.decodeAudioData(b,ok,no);if(pr&&pr.then)pr.then(ok,no)})).then(buf=>{
+    const s=c.createBufferSource();s.buffer=buf;s.loop=true;const g=c.createGain();g.gain.value=0;s.connect(g);let p=null;if(c.createStereoPanner){p=c.createStereoPanner();g.connect(p);p.connect(k==='feuer'?AU.world:AU.amb)}else g.connect(k==='feuer'?AU.world:AU.amb);
+    s.start(0,Math.random()*buf.duration);AU.S[k]={g,p}}).catch(()=>{})}}
 function auToggle(){AU.on=!AU.on;if(AU.master)AU.master.gain.setTargetAtTime(AU.on?.8:0,AU.ctx.currentTime,.05);auBtn()}
 // Ton-Knopf (immer sichtbar): Lautsprecher-Symbol mit Text, Zustand auch als Text (nicht nur Farbe)
 function auBtn(){const b=document.getElementById('snd');if(!b)return;const run=AU.ctx&&AU.ctx.state==='running',on=run&&AU.on;
@@ -1692,17 +1697,20 @@ function auTick(dt,t){
   const swell=Math.pow(.5+.5*Math.sin(t*6.283/7.5),2)*.8+.2;
   const set=(k,v,f)=>{const L=AU.L[k];L.g.gain.setTargetAtTime(v,now,.25);if(f)L.f.frequency.setTargetAtTime(f,now,.3)};
   set('wind',.22*lv.wind*(.5+.7*AU.gust),280+520*AU.gust+300*hi);set('whistle',.05*lv.whistle*AU.gust,700+500*AU.gust);set('leaves',.1*lv.leaves*(.5+.6*AU.gust));
-  set('surf',.35*lv.surf*swell,500+900*swell);set('deep',.4*lv.deep);set('water',.16*lv.water);
+  set('surf',.35*lv.surf*swell,500+900*swell);set('deep',.4*lv.deep);set('water',AU.S.bach?0:.16*lv.water);if(AU.S.bach)AU.S.bach.g.gain.setTargetAtTime(Math.min(1,.55*lv.water),now,.3);
   AU.L.insects.g.gain.setTargetAtTime(.025*lv.insects*(.7+.3*Math.sin(t*23)),now,.05);
   // Ereignisse: Vögel, Grillen, Frösche, Eule, Möwen (zufällig, Stereo zufällig)
-  for(const b in AU.bw){const A=AMB[b];if(!A||AU.bw[b]<.02)continue;for(const k in A.ev){const [d,n]=A.ev[k],rate=(d*(1-AU.night)+n*AU.night)*AU.bw[b]*nearK;
+  let bird=0;for(const b in AU.bw){const A=AMB[b];if(A&&A.ev.bird)bird+=A.ev.bird[0]*AU.bw[b]}
+  if(AU.S.voegel)AU.S.voegel.g.gain.setTargetAtTime(Math.min(1,bird*.7)*(1-AU.night)*nearK,now,.5);
+  for(const b in AU.bw){const A=AMB[b];if(!A||AU.bw[b]<.02)continue;for(const k in A.ev){const [d,n]=A.ev[k],rate=(d*(1-AU.night)+n*AU.night)*AU.bw[b]*nearK*(k==='bird'&&AU.S.voegel?.1:1);
     if(Math.random()<rate*dt)SFX[k](.5+.5*Math.random(),Math.random()*1.4-.7,now+Math.random()*.05)}}
-  if(wl>.05&&Math.random()<wl*6*dt)SFX.blub(wl,Math.random()*.8-.4,now);
+  if(wl>.05&&!AU.S.bach&&Math.random()<wl*6*dt)SFX.blub(wl,Math.random()*.8-.4,now);
   // Feuer: Rumpeln und Knistern nach Feuergröße, beim Nachlegen kurz stärker
   if(settlers&&settlers.G.visible){const [g,p]=auAt(settlers.fire),fl=settlers.fl;AU.fireBoost=Math.max(0,AU.fireBoost-dt);
-    AU.L.fire.g.gain.setTargetAtTime(.5*g*fl,now,.1);if(AU.L.fire.p)AU.L.fire.p.pan.setTargetAtTime(p,now,.1);
-    if(Math.random()<(fl*(5+8*fl)+AU.fireBoost*25)*dt)SFX.crackle(g*Math.min(1,fl+AU.fireBoost),p,now)}
-  else AU.L.fire.g.gain.setTargetAtTime(0,now,.1);
+    const F=AU.S.feuer;AU.L.fire.g.gain.setTargetAtTime((F?.15:.5)*g*fl,now,.1);if(AU.L.fire.p)AU.L.fire.p.pan.setTargetAtTime(p,now,.1);
+    if(F){F.g.gain.setTargetAtTime(Math.min(2.5,2.2*g*Math.min(1,fl)*(1+.4*AU.fireBoost)),now,.15);if(F.p)F.p.pan.setTargetAtTime(p,now,.1)}
+    if(Math.random()<((F?0:fl*(5+8*fl))+AU.fireBoost*25)*dt)SFX.crackle(g*Math.min(1,fl+AU.fireBoost),p,now)}
+  else{AU.L.fire.g.gain.setTargetAtTime(0,now,.1);if(AU.S.feuer)AU.S.feuer.g.gain.setTargetAtTime(0,now,.1)}
   AU.lv=lv;
 }
 // ---------- Klappbuch (erste Befehlsstufe, Entwurf Kap. 10): Siedler antippen -> WER / TUT / WAS-WO -> ggf. Ziel antippen ----------
