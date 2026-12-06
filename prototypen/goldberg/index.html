@@ -31,6 +31,7 @@ button:focus-visible{outline:2px solid var(--acc);outline-offset:2px}
 .legend[hidden]{display:none}
 .legend .off{opacity:.35}.legend .ab{display:inline-block;min-width:1.7em;font-weight:800}.legend small{color:var(--muted)}
 .kv{display:grid;grid-template-columns:auto auto;gap:2px 14px;margin-top:6px;font-size:14px}.kv span{color:var(--muted)}.kv b{font-weight:600;text-align:right;white-space:nowrap}
+body.clean .bar,body.clean .info,body.clean .legend{display:none!important}
 @media(max-width:700px){.legend{display:none}h1{font-size:15px}}
 </style>
 </head>
@@ -51,6 +52,8 @@ button:focus-visible{outline:2px solid var(--acc);outline-offset:2px}
 <script>
 {
 const SIZES=[6,8,9,10,11]; // GP(n,0): Facetten = 10n²+2
+// Planetenansicht: ohne Bedienelemente und Texte, Terrain auch weit draußen, GP(11,0)=1212 fest. Alte Werkzeuge mit ?debug
+const DEBUG=/[?&]debug/.test(location.search);if(!DEBUG)document.body.classList.add('clean');
 let N=11, seed=7, showPent=false;
 const info=document.getElementById('info');
 
@@ -220,6 +223,14 @@ let HOME=4.2,dist=HOME,distTarget=HOME;
 scene.add(new THREE.HemisphereLight(0xeef2ff,0x3a4566,.8));
 const sun=new THREE.DirectionalLight(0xfff3df,.55);sun.position.copy(new THREE.Vector3(-.62,.55,.56).multiplyScalar(5));scene.add(sun);
 const planet=new THREE.Group();scene.add(planet);
+// Atmosphärensaum: additive Fresnel-Hülle, sonnenseitig hell, blendet nah an der Oberfläche aus
+const atmo=new THREE.Mesh(new THREE.SphereGeometry(1.035,96,64),new THREE.ShaderMaterial({transparent:true,depthWrite:false,blending:THREE.AdditiveBlending,
+  uniforms:{sun:{value:new THREE.Vector3(-.62,.55,.56).normalize()},alt:{value:1}},
+  vertexShader:`varying vec3 vN,vV;void main(){vec4 w=modelMatrix*vec4(position,1.0);vN=normalize(w.xyz);vV=normalize(cameraPosition-w.xyz);gl_Position=projectionMatrix*viewMatrix*w;}`,
+  fragmentShader:`uniform vec3 sun;uniform float alt;varying vec3 vN,vV;void main(){float f=1.0-max(dot(vN,vV),0.0);float rim=pow(f,2.6);
+    float lit=smoothstep(-.35,.45,dot(vN,sun));vec3 c=mix(vec3(.30,.52,.95),vec3(.55,.75,1.0),pow(f,6.0))*rim*(.15+1.1*lit);
+    gl_FragColor=vec4(c*smoothstep(.12,.5,alt),1.0);}`}));
+atmo.renderOrder=2;scene.add(atmo);
 { // Sterne
   const r=rng(99),p=[];for(let i=0;i<1500;i++){const v=new THREE.Vector3(r()*2-1,r()*2-1,r()*2-1).normalize().multiplyScalar(30+r()*20);p.push(v.x,v.y,v.z)}
   const g=new THREE.BufferGeometry();g.setAttribute('position',new THREE.Float32BufferAttribute(p,3));
@@ -569,7 +580,7 @@ const tMatS=new THREE.ShaderMaterial({
         col=mix(wc,col,land);
       }
       // (6) Dunst mit Entfernung
-      col=mix(col,haze,(1.0-exp(-dist*3.2))*.55);
+      col=mix(col,haze,(1.0-exp(-dist*3.2))*.55*(1.0-smoothstep(.3,1.0,length(camL)-1.0))); // Dunst nur nah, weit draußen übernimmt der Atmosphärensaum
       gl_FragColor=vec4(col,1.0);
     }`,
   extensions:{derivatives:true}
@@ -578,7 +589,7 @@ const tMatS=new THREE.ShaderMaterial({
 // ---------- Schritt 2: Feines Terrain (LOD-Kacheln je Facette) ----------
 // Stetiges Höhenfeld: Facettenwerte weich interpoliert (Wendland-Kern) + globales Detailrauschen.
 // Da das Feld nur von der Position abhängt, passen benachbarte Kacheln exakt aneinander.
-const T_ON=1.9,T_OFF=2.0,LOD=[[.012,128],[.035,64],[.12,32],[.24,16],[.45,8]],COARSE=3,BUILD_PER_FRAME=3;
+const T_ON=DEBUG?1.9:99,T_OFF=DEBUG?2.0:100,TILE_MAX=1.9,LOD=[[.012,128],[.035,64],[.12,32],[.24,16],[.45,8]],COARSE=6,BUILD_PER_FRAME=3;
 let terrainOn=false,edgeNb=[],levelOf=()=>COARSE,cand=[],kR=1,nD=null,fc=[],coarse=null,coarseLines=null,water=null,tiles=new Map(),tileGrp=new THREE.Group(),selLine=null,terrainDirty=true;
 planet.add(tileGrp);
 const SAND=C('#d9c79a'),SNOW=C('#f4f7fa'),FLOOR=C('#2c5a78'),ROCK=C('#7d746b');
@@ -744,10 +755,10 @@ function fadeTick(){const now=performance.now(),dt=Math.min(.1,(now-fadeT)/1000)
   if(fadeA!==tg)fadeA=tg>fadeA?Math.min(1,fadeA+dt/FADE_S):Math.max(0,fadeA-dt/FADE_S);if(mesh)applyFade()}
 const camL=new THREE.Vector3();let lodTick=0;
 function updateLOD(){
-  if(!terrainOn||!coarse||(lodTick++%6))return;
+  if(!terrainOn||!coarse||(lodTick++%6))return;const far=dist>TILE_MAX;
   camL.copy(camera.position);planet.worldToLocal(camL);
   const want=new Map();
-  for(const f of faces){const d=camL.distanceTo(f.center);for(const [r,n] of LOD)if(d<r+(camL.length()-1)*.6){if(f.center.dot(camL)>0)want.set(f.id,{n,d});break}}
+  if(!far)for(const f of faces){const d=camL.distanceTo(f.center);for(const [r,n] of LOD)if(d<r+(camL.length()-1)*.6){if(f.center.dot(camL)>0)want.set(f.id,{n,d});break}}
   let changed=false;
   // Nachbarstufe zählt erst, wenn deren Kachel tatsächlich gebaut ist
   levelOf=j=>tiles.has(j)?tiles.get(j).n:COARSE;
@@ -1054,7 +1065,7 @@ function pick(x,y){
   ndc.set(x/innerWidth*2-1,-(y/innerHeight)*2+1);ray.setFromCamera(ndc,camera);
   const hit=ray.intersectObjects(terrainOn&&coarse?[coarse.mesh,...tileGrp.children.filter(o=>o.isMesh)]:[mesh])[0];
   let id=-1;if(hit){const d=planet.worldToLocal(hit.point.clone()).normalize();let best=-2;for(const f of faces){const v=f.center.dot(d);if(v>best){best=v;id=f.id}}}
-  selected=id===selected?-1:id;
+  if(!DEBUG)return;selected=id===selected?-1:id;
   recolor();showInfo();updateSelLine();
 }
 
@@ -1112,7 +1123,7 @@ function loop(){
   terrainTick();labelTick();grassTick(Math.min(.05,(performance.now()-lastF)/1000));treeTick(performance.now()/1000);
   const nr=Math.max(.0004,(dist-1)*.05);if(Math.abs(camera.near-nr)>1e-5){camera.near=nr;camera.updateProjectionMatrix()}
   tMatS.uniforms.camL.value.copy(camera.position);planet.worldToLocal(tMatS.uniforms.camL.value);tMatS.uniforms.time.value=performance.now()/1000;
-  fadeTick();shadowPass();
+  atmo.material.uniforms.alt.value=dist-1;fadeTick();shadowPass();
   renderer.render(scene,camera);requestAnimationFrame(loop);
   // Auflösung automatisch senken, wenn das Gerät nicht hinterherkommt (Ziel ~40 fps)
   const now=performance.now();ftAvg=ftAvg*.95+(now-lastF)*.05;lastF=now;
