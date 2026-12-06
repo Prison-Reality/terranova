@@ -69,7 +69,11 @@ for(const id of ['kb','kbHint'])for(const ev of ['pointerdown','touchend','wheel
 function kbGive(ziel,tree){const S=settlers;for(const o of kbWho()){
   if(KB.tut==='auto'){o.order=null;continue}
   if(KB.tut==='tragen'){if(o===kbWho()[0])rescueOrder(o);continue}
-  if(KB.tut==='jagen'){if(!huntStart(o,tree&&tree.wild?tree.a:null,KB.wo))evt(invN('speer')>0?'Kein Wild in der Nähe':'Kein Wild in der Nähe, das man mit bloßen Händen fangen kann','tier');continue}
+  if(KB.tut==='jagen'){const a0=tree&&tree.wild?tree.a:null;
+    if(!huntWeapon()){const rz=['faustkeil+holz+schnur','holz+schnur+stein'].find(k=>S.rez.has(k)&&mixHas(k.split('+')));
+      if(rz){mixStart(o,rz.split('+'));o.then={a:a0,how:KB.wo};evt(o.name+' baut sich erst einen Speer','werkzeug');continue}
+      evt(o.name+(S.rez.has('holz+schnur+stein')||S.rez.has('faustkeil+holz+schnur')?' hat keinen Speer und es fehlt Material dafür':' hat keinen Speer und weiß nicht, wie man einen baut')+': jagt mit bloßen Händen','tier')}
+    if(!huntStart(o,a0,KB.wo))evt(invN('speer')>0?'Kein Wild in der Nähe':'Kein Wild in der Nähe, das man mit bloßen Händen fangen kann','tier');continue}
   if(KB.tut==='nachlegen'){if(S.wood<1){evt('Am Holzstapel ist kein Holz mehr','holz');continue}if(o.job&&o.job.a.id==='nachlegen')continue;if(o.job){if(o.job.load>0)jobRelease(o.job);jobEnd(o)}if(o.st==='sleep'||o.st==='sit'||o.st==='walk'||o.st==='home')o.st='idle';o.order=null;jobStart(o,'nachlegen');continue}
   if(KB.tut==='kombinieren'){if(o!==kbWho()[0])continue;if(o.job)jobEnd(o);if(o.st==='walk')o.st='idle';if(!mixStart(o,KB.mix))evt('Das ist nicht mehr alles da','frage');o.order=null;KB.mix=[];continue}
   const O={tut:KB.tut,ziel:ziel&&ziel.clone(),tree,arr:false,tries:0,typ:KB.tut==='nahrung'||KB.tut==='rohstoff'?(tree?tree.typ:KB.wo):null};
