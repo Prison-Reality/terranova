@@ -1971,7 +1971,11 @@ $('discGo').onclick=()=>{const n=DISC.cur;if(!n)return;const q0=planet.quaternio
 for(const ev of ['pointerdown','touchend','wheel'])$('disc').addEventListener(ev,e=>e.stopPropagation(),{passive:true});
 let CAMGO=null;function camGoTick(dt){if(!CAMGO)return;CAMGO.t=Math.min(1,CAMGO.t+dt/1.4);const u=CAMGO.t*CAMGO.t*(3-2*CAMGO.t);planet.quaternion.copy(CAMGO.a).slerp(CAMGO.b,u);if(CAMGO.t>=1)CAMGO=null}
 function discSetup(S){const f=faces[faceOf(S.fire,S.ff)];DISC.seen.add('b:'+f.biome);S.fireE=sample(S.ff,S.fire).e;S.peakE=S.fireE+250;
-  for(const q of S.srcs)if(S.fire.distanceTo(q.pos)<SET_R*1.2)DISC.seen.add('f:'+q.typ+(q.gift?'g':''))}
+  // Was beim Start schon sichtbar ist (nicht im Nebel), gilt als bekannt: kein Schwall von Meldungen am Anfang
+  const vis=d=>exploredJS(d)||d.distanceTo(S.fire)<SET_R*2.2;
+  for(const q of S.srcs)if(vis(q.pos))DISC.seen.add('f:'+q.typ+(q.gift?'g':''));
+  if(fauna)for(const a of fauna.list)if(a.d&&vis(a.d))DISC.seen.add('t:'+a.type);if(vis(startFx.pond))DISC.seen.add('t:duck');
+  for(const r of startProps.obst)if(r.r>.0008&&vis(r.d))DISC.seen.add('fels')}
 // Prüfen, was ein Siedler in seinem Sichtkreis neu sieht (wird beim Aufdecken aufgerufen)
 function discCheck(o,S){const fi=faceOf(o.d,o.f),f=faces[fi],R=SET_R*.9,who=o.name;
   const B=BIOMES[f.biome];if(B&&!f.water)discover('b:'+f.biome,'terrain','Neues Terrain: '+B.n,who+' hat es entdeckt',o.d);
