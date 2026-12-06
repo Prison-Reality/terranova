@@ -507,6 +507,14 @@ const tMatS=new THREE.ShaderMaterial({
       if(land<1.0){
         float wn=1.0-smoothstep(.02,.3,dist);vec3 wq=vP*4200.0;float tt=time;
         float wh=(vnoise(wq+vec3(tt*.35,0.0,tt*.2))*.6+vnoise(wq*2.7-vec3(0.0,tt*.5,tt*.3))*.3+vnoise(vP*900.0+tt*.05)*.4)*.000012*(.25+.75*wn)*(1.0-smoothstep(.2,.5,fp*4200.0*.43));
+        // Tiefsee: lange Dünung (Wellenkämme quer zur Windrichtung), Schaumkronen im Sturmgürtel, Windflecken
+        float ow=smoothstep(150.0,700.0,depth),lat=abs(normalize(vP).y),wind=.55+.45*smoothstep(.5,.8,lat);
+        vec3 sd=normalize(vec3(.8,.15,.58));float aaS=1.0-smoothstep(.2,.5,fp*1600.0*.16);
+        float swl=sin(dot(vP,sd)*1600.0+fbm3(vP*180.0)*3.0+tt*.7),swl2=sin(dot(vP,normalize(vec3(-.3,.2,.93)))*2300.0+fbm3(vP*260.0)*2.5-tt*.9);
+        float gust=smoothstep(-.4,.5,fbm3(vP*120.0+vec3(tt*.01,0.0,0.0)));
+        wh+=(swl*.65+swl2*.35)*.000022*ow*aaS*(.6+.4*wind);
+        float cap=0.0;if(ow>0.0){float cq=smoothstep(.55,.95,swl*.6+swl2*.4)*aaS+.35*(1.0-aaS);
+          cap=smoothstep(.3,.6,vnoise(vP*12000.0+vec3(tt*.15,tt*.05,0.0))*.6+vnoise(vP*30000.0-tt*.1)*.4+.25*cq)*wind*gust*ow*(1.0-smoothstep(.4,.9,fp*12000.0*.16));}
         vec3 Nw=up,dpx=dFdx(vP),dpy=dFdy(vP),R1=cross(dpy,up),R2=cross(up,dpx);float det=dot(dpx,R1);
         if(abs(det)>0.0)Nw=normalize(abs(det)*up-sign(det)*(dFdx(wh)*R1+dFdy(wh)*R2));
         vec3 bed=mix(vec3(.72,.67,.50),vec3(.45,.47,.36),smoothstep(-.2,.5,m2))*(.85+.2*m3);
@@ -522,18 +530,19 @@ const tMatS=new THREE.ShaderMaterial({
           foamR=crest*smoothstep(D0-4.0,D0+12.0,dO)*smoothstep(-.1,.5,fbm3(vP*2500.0+vec3(time*.3,0.0,0.0))+.3*sin(time*1.4+dO*.1))*rfw;}
         vec3 tr=exp(-depth*vec3(.06,.018,.011));
         vec3 deep=mix(vec3(.04,.16,.30),vec3(.03,.10,.20),smoothstep(30.0,2500.0,depth));
+        deep*=1.0-.3*smoothstep(2500.0,4500.0,depth)+.08*(gust-.5)*ow; // Abyssal dunkler, Windflecken hell/dunkel
         float cold=smoothstep(2.0,-6.0,vT);deep=mix(deep,vec3(.10,.16,.20),cold*.6);
         vec3 wc=bed*(.55+.45*max(dot(up,sunL),0.0))*tr+deep*(1.0-tr);
         float F=.02+.98*pow(1.0-max(dot(V,Nw),0.0),5.0);
         vec3 skyC=mix(vec3(.55,.66,.80),vec3(.75,.80,.86),cold);
         wc=mix(wc,skyC,F*.8);
-        float sp=pow(max(dot(reflect(-V,Nw),sunL),0.0),180.0);wc+=vec3(1.0,.95,.85)*sp*.9;wc*=.92+.12*m1;
+        float sp=pow(max(dot(reflect(-V,Nw),sunL),0.0),180.0);wc+=vec3(1.0,.95,.85)*sp*.9;wc*=(.92+.12*m1)*(1.0+clamp((dot(Nw,sunL)-dot(up,sunL))*5.0,-.35,.35)*ow);
         // Brandung: Schaumlinie am Ufer + Wellenbänder, die mit der Tiefe auflaufen
         float fn=fbm3(vP*3000.0+vec3(0.0,tt*.1,0.0));
         float aaB=1.0-smoothstep(.25,.6,fwE*.9/6.2832);
         float band=smoothstep(.55,.95,sin(depth*.5+tt*1.6+fn*4.0))*(1.0-smoothstep(3.0,16.0,depth))*aaB*(1.0-lagM*rfw);
         float foam=max(1.0-smoothstep(.0,1.2+1.0*fn,depth),band*smoothstep(-.3,.3,fn+.1))*(.5+.5*wn)*(1.0-maw);foam=max(foam*(1.0-lagM*rfw*.8),foamR*.9);
-        wc=mix(wc,vec3(.93,.95,.96)*(.75+.25*max(dot(up,sunL),0.0)),foam*.85);
+        foam=max(foam,cap*.8);wc=mix(wc,vec3(.93,.95,.96)*(.75+.25*max(dot(up,sunL),0.0)),foam*.85);
         // Meereis: Schollen mit Rinnen dazwischen, Bedeckung nach Gletscher-Anteil
         float si=smoothstep(.15,.6,vFt.w);
         if(si>0.0){vec3 fq=vP*1400.0+fbm3(vP*350.0)*.8;vec2 fc=vor2(fq);float ed=vor(fq),aaI=1.0-smoothstep(.2,.5,fp*1400.0);
